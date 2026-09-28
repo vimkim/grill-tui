@@ -939,7 +939,11 @@ func (model worksheetModel) gridAnswerDisplayWidth(lastVisible int) int {
 }
 
 func truncateGridAnswer(answer string, width int) string {
-	return runewidth.Truncate(singleLineAnswer(answer), width, "…")
+	display := singleLineAnswer(answer)
+	if answer != "" && runewidth.StringWidth(strings.TrimSpace(display)) == 0 {
+		display = "(answered, blank)"
+	}
+	return runewidth.Truncate(display, width, "…")
 }
 
 func singleLineAnswer(answer string) string {
