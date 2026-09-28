@@ -1,0 +1,24 @@
+Grill TUI — Worksheet · Normal Mode
+Worksheet Name: planning · 10 Answer Slots
+Range: 12-21 · Answered: 4 · Last Answered Number: 15
+   No. │ Answer (blank = unanswered; > = selected)
+────────────────────────────────────────────────────────────────────────────────
+  12 │ recommended
+  13 │ yes
+  14 │ no
+> 15 │ Keep the draft while resizing. Paste literal paragraphs. Save with Esc, …
+  16 │
+  17 │
+  18 │
+  19 │
+  20 │
+  21 │
+
+Selected Answer 15 (full):
+Keep the draft while resizing.
+Paste literal paragraphs.
+Save with Esc, then undo with u.
+
+Status: Selection moved
+Actions: ↑/↓ j/k move · i/E edit · r/y/n answer
+? help · q quit · u undo · s copy

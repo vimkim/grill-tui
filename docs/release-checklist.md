@@ -1,90 +1,176 @@
 # V1 release checklist
 
-Use this checklist for a release candidate after the automated CI job is green. Headless CI
-proves formatting, static analysis, the complete automated suite, and an isolated install; the
-checks below cover terminal and clipboard behavior that requires real environments.
+Use a reviewed candidate after automated gates pass. Check a box only after observing the
+behavior in the named environment. PTY output, fixture programs, and static screenshots cannot
+prove a physical cursor blinks or an actual desktop clipboard received text. All real-terminal
+observations below are **pending** until a human records them; this document does not declare a
+release, create a tag, or publish a binary.
 
 ## Candidate gates
 
-- [ ] Confirm the candidate is a clean checkout of the intended commit with `git status --short`.
-- [ ] Run `just check`.
-- [ ] Run `go test -race ./...`.
-- [ ] Run `just smoke-install` to install into an isolated `GOBIN` and invoke that installed
-      command.
-- [ ] For an already-created candidate tag, install the public module in a fresh temporary
-      `GOBIN` with `go install github.com/vimkim/grill-tui/cmd/grill-tui@<tag>` and run
-      `grill-tui config defaults` from that directory.
+- [ ] Record the intended commit and confirm a clean candidate checkout with `git status --short`.
+- [ ] Run `GOFLAGS='-count=1 -timeout=180s' just check` for uncached formatting, vet, and the
+      complete acceptance suite.
+- [ ] Run `GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=5m`.
+      This instruments the harness and real executable without the race runtime's default
+      exit delay on every CLI subprocess.
+- [ ] Run `just smoke-install`: temporary `GOBIN`, installation through `just install`, and
+      `just test` driving that installed executable's named PTY and noninteractive workflow.
+- [ ] If a candidate tag already exists, install its public module into a fresh temporary
+      `GOBIN` with `go install github.com/vimkim/grill-tui/cmd/grill-tui@<tag>`, then run the
+      installed command's help/version and named workflow from a temporary working directory.
+
+## Headless evidence and its limits
+
+On 2026-09-28, production source `7c23434` with this workflow's test/documentation changes
+applied passed the following implementation checks. The candidate checklist above remains
+a procedure for each release.
+
+| Automated check | Observed result | Local log |
+| --- | --- | --- |
+| `GOFLAGS='-count=1 -timeout=180s' just check` | Formatting/vet passed; full acceptance suite passed in 77.002 s | `.tmp/issue25/final-check.log` |
+| `just smoke-install` | Isolated installed named workflow passed in 1.201 s | `.tmp/issue25/final-smoke-install.log` |
+| Failing executable selected in test harness | Failed the first CLI command as expected | `.tmp/issue25/selected-binary-negative.log` |
+| Initial `GOFLAGS='-race' just test -count=1 -timeout=5m` | Suite budget expired; no assertion failure or data race was reported before timeout | `.tmp/issue25/race-final.log` |
+| `GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=5m` | Full instrumented suite passed in 245.170 s; no race reports | `.tmp/issue25/race-no-exit-delay.log` |
+
+These `.tmp` logs are ignored local review artifacts, not durable remote CI evidence.
+The race rerun disables only the runtime's per-process exit sleep; race instrumentation
+remains enabled in the CLI-heavy acceptance suite. Go documents the default 1000 ms exit
+sleep under [race detector options](https://go.dev/doc/articles/race_detector#Options).
+
+The acceptance suite observes the compiled executable via PTY output, stdout/stderr, exit
+status, filesystem artifacts, public SQLite views, and clipboard/editor fixture effects.
+Installed smoke covers named launch, Presets, bracketed Unicode multiline paste, save-and-stay,
+persistence/resume, concurrent read-only CLI/SQL readers, list/result/query/config/help/version,
+and the isolated installed executable. Its selector exists only in the test harness.
+
+Production [screenshots](images/README.md) replay actual PTY terminal cells at 80×24 and
+120×36. Raw ANSI, text, and JSON provenance accompany both modes at both sizes. Source revision
+and binary digest are recorded per capture. The palette/font/title strip are capture-renderer
+choices. Insert captures show one cursor position; their provenance explicitly says physical
+blink was not verified. Review images for readable production hierarchy; use the manual tests
+below for real terminal behavior.
+
+Automated tests cover emitted real-cursor requests, virtual/plain fallback markers, synthetic
+Ctrl-Enter sequences and required Ctrl-J, bracketed paste, fixture clipboard/editor routing,
+resize geometry/state preservation, preview/help scrolling, tiny Insert save-and-quit, and
+`NO_COLOR` cues. These are headless observations, not completed entries in the environment
+matrix. Preserve automated gate logs with the candidate review; record actual manual results
+separately with tester, date, commit, terminal, and environment.
 
 ## Common manual procedure
 
-Use a new temporary working directory in each environment. Run `grill-tui 41`, confirm that a
-Worksheet with Answer Slots 41 through 50 opens, press `r`, and then press plain `s`. Paste into
-an independent text target and confirm the exact text is `41. recommended`. Quit, reopen in the
-same directory, and confirm that the answer and selection resume.
+Use a new temporary working directory and isolated XDG configuration in every environment.
+Launch `grill-tui --name release-check 41`; confirm the named range is 41–50, press `r`, then
+plain `s`. Paste into an independent text target and confirm `41. recommended`. Record the
+clipboard backend named by status. Quit, reopen the same name without START, confirm Last
+Answered Number 41 and Enter's default 42, then inspect `result --answers`, inclusive `query`,
+and `list` while the TUI is open. Open a second name independently; a second writer on
+`release-check` must report it is already open.
 
-Then verify that a left click selects an Answer Slot and that the wheel scrolls. Verify the
-terminal's selection override (commonly Shift-drag) can still select terminal text while mouse
-capture is active, and that Worksheet input continues afterward. Record the actual clipboard
-backend reported in the status line.
+Click a ledger row to select it. Wheel over the ledger must move three slots and clamp at
+endpoints; wheel over the preview must scroll content without moving selection. Verify the
+terminal's selection override (often Shift-drag) still selects terminal text during mouse
+capture and Worksheet input continues afterward.
 
-Plain `s` is the required copy path in every environment. Try `Ctrl-S` and record whether it is
-delivered, but do not fail the release merely because a terminal, SSH hop, tmux, or flow-control
-layer intercepts it.
+Plain `s` is required. Record whether Ctrl-S arrives, but interception by terminal flow
+control, SSH, or tmux is informational. Copy an empty Worksheet too: it must report no answers
+and leave the independent target's existing clipboard content intact.
 
 ## Compatibility matrix
 
-- [ ] **WSL under Windows Terminal:** run the common procedure in a Linux distribution and
-      confirm `clip.exe` is selected and Unicode/multiline text pastes correctly into a Windows
-      application.
-- [ ] **Wayland:** with `WAYLAND_DISPLAY` set and `wl-copy` available, confirm `wl-copy` is
-      selected and the common procedure succeeds.
-- [ ] **X11:** with `DISPLAY` set, confirm the common procedure first with `xclip` available and
-      then with only `xsel` available; verify each backend is selected in that order.
-- [ ] **SSH:** connect through a terminal that permits OSC 52, remove desktop clipboard tools and
-      unset `DISPLAY` and `WAYLAND_DISPLAY`, then confirm plain `s` copies through OSC 52.
-- [ ] **tmux:** run the common procedure inside tmux with the client/server configuration intended
-      for release testing. Confirm mouse input, terminal text selection, and the selected clipboard
-      route pass through correctly.
-- [ ] **Direct OSC 52 fallback:** outside tmux, remove or hide `clip.exe`, `wl-copy`, `xclip`, and
-      `xsel`; unset desktop display variables; confirm the status reports OSC 52 and plain `s`
-      reaches a supporting terminal's clipboard.
+- [ ] **WSL under Windows Terminal:** common procedure in Linux; confirm `clip.exe` and actual
+      Unicode/multiline paste into a Windows application.
+- [ ] **Wayland:** with `WAYLAND_DISPLAY` and `wl-copy`, confirm that backend and actual receipt.
+- [ ] **X11:** with `DISPLAY`, test `xclip`, then only `xsel`; verify routing and actual receipt.
+- [ ] **SSH:** hide desktop clipboard tools and unset display variables; plain `s` must reach
+      the clipboard of a supporting terminal that permits OSC 52.
+- [ ] **tmux:** record client/server versions and clipboard settings; test common procedure,
+      mouse/panel routing, terminal text selection, editor handoff, and actual clipboard receipt.
+- [ ] **Direct OSC 52:** outside tmux, hide `clip.exe`, `wl-copy`, `xclip`, and `xsel`, unset
+      desktop display variables, and confirm OSC 52 status plus actual clipboard receipt.
 
-Record the terminal, distribution, display server, SSH/tmux versions where applicable, reported
-backend, plain-`s` result, mouse result, text-selection result, optional `Ctrl-S` result, and any
-required terminal setting. A release passes when the supported route works in each applicable
-environment; `Ctrl-S` delivery is informational.
+Record terminal/version, distribution, display server, SSH/tmux versions/settings, reported
+backend, plain-s result, mouse result, terminal-selection result, optional Ctrl-S result, and
+required terminal settings. OSC 52 status proves a sequence was sent, not that it was accepted.
+A pass requires the applicable supported clipboard route to work in its actual environment.
 
-## Functional safety spot checks
+## Cursor, editor, and paste
 
-- [ ] Press `Ctrl-R` once and confirm the Worksheet remains present. Press another key and confirm
-      reset is disarmed. Press `Ctrl-R` twice within two seconds and confirm the primary and backup
-      state are removed, a valid database appears under the selected Worksheet's `archive/`
-      directory, and the same-name starting-number prompt returns.
-- [ ] Set `NO_COLOR=1` and confirm selection, status, and errors remain understandable without
-      color.
-- [ ] Shrink the terminal until the explicit small-terminal message appears, restore its size, and
-      confirm the Worksheet selection is retained.
+- [ ] Enter Insert Mode on empty and populated slots. Observe the physical insertion cursor's
+      position, visibility, and blink in a capable terminal. Repeat with `NO_COLOR=1`.
+- [ ] Observe the reverse-video virtual cursor with unknown capabilities and the blinking `|`
+      marker with `TERM=dumb`. Confirm both remain visible with `NO_COLOR=1`; do not count a
+      static image as blink evidence.
+- [ ] Navigate/edit Unicode with arrows, Home/End, word/document keys, Backspace/Delete, and
+      Ctrl-W; confirm no text corruption and readable wrapping/vertical scrolling.
+- [ ] Insert hard newlines with **Ctrl-J** and Alt-Enter, save, and confirm stored paragraphs in
+      `result --answers`. Ctrl-J is required in every environment.
+- [ ] On an enhanced-keyboard terminal, record whether Ctrl-Enter arrives distinctly and inserts
+      a newline. A legacy terminal's indistinguishable Ctrl-Enter is documented, not a release
+      failure; Ctrl-J must work.
+- [ ] Use the real terminal's bracketed-paste command for Unicode paragraphs, command letters
+      (`q`, `r`, `D`), CRLF, and tabs. Confirm literal text, LF normalization/four-space tabs,
+      and no Worksheet actions. Soft wrapping must not create stored hard newlines.
+- [ ] Esc saves and stays; Enter saves and advances. Empty Esc clears; Normal `u` restores the
+      complete prior answer. An unchanged edit must preserve an earlier meaningful undo.
+- [ ] Ctrl-Q and Ctrl-C in Insert Mode save and stay before quitting. Typed `q` is answer text.
+      Repeat below the minimum terminal size and inspect saved answers after reopening.
+- [ ] Use a controlled persistence-failure fixture/candidate test to confirm save-and-quit
+      retains the draft and keeps the process running. Record automated evidence separately
+      if this cannot be safely reproduced in the real terminal.
+
+## External editor handoff
+
+- [ ] Set `$VISUAL` to a real editor executable or wrapper; set a different `$EDITOR`. `E` must
+      hand the complete selected answer to VISUAL and restore the TUI correctly on exit.
+- [ ] Save changed Unicode/multiline content and exit successfully: commit and advance. Undo
+      must restore the complete prior answer.
+- [ ] Exit successfully without changing exact file bytes: selection and previous undo must
+      remain intact. Confirm this with an existing meaningful undo action.
+- [ ] Use a failing wrapper/editor; answer, selection, and undo must survive with an error.
+      An invalid nonempty VISUAL must not fall through to EDITOR. Empty/unset VISUAL uses EDITOR.
+- [ ] Confirm a wrapper script works for editor flags; the configured value is a single
+      executable path rather than a shell command.
+
+## Live layout, help, and safety
+
+- [ ] Resize the live Normal and Insert modes through **80×24, 120×36, 160×45, a narrow supported
+      size such as 50×15, and a tiny size such as 40×10**, then restore. Check selected visibility,
+      ledger row growth, 112-column centered cap, bounded preview/editor, separate status/actions,
+      compact header clipping, and explicit minimum-size notice.
+- [ ] Resize with a multiline draft and a previous undo action. Confirm no answer/selection/draft
+      or undo loss, and no persistence caused by resizing alone. At tiny size, recover by resize
+      or configured save/stay/save/quit actions.
+- [ ] Scroll a long preview with PgUp/PgDn and panel wheel; reach hidden lines without changing
+      selection. Open `?`, page through every group at narrow sizes, and close; verify effective
+      bindings, including unbound actions, and intact Worksheet/undo state.
+- [ ] Test a remapped sequence: visible prefix, expiry, and nonmatching-key replay. Verify the
+      README's Ctrl-Q finish example also overrides Insert save_quit to avoid a conflict.
+- [ ] Run with normal colors, a contrasting terminal palette, and `NO_COLOR=1`. Selected,
+      answered/blank, mode, pending prefix, warning, and failure states must remain understandable.
+- [ ] Ctrl-R once only arms reset; another key or expiry disarms it. Two presses within two
+      seconds archive a valid database, remove active primary/backup, and return to the same-name
+      starting prompt. Earlier archives remain and do not appear in `list`.
+
+## Observation record
+
+All physical/desktop observations are currently **pending**. Add one row per actual run;
+do not replace pending with inferred passes from fixtures or screenshots.
+
+| Commit / date / tester | Environment and terminal | Cursor / newlines / paste | Clipboard / editor | Resize / colors / NO_COLOR | Result and notes |
+| --- | --- | --- | --- | --- | --- |
+| Pending | WSL / Windows Terminal | Pending | Pending | Pending | Not observed |
+| Pending | Wayland | Pending | Pending | Pending | Not observed |
+| Pending | X11 | Pending | Pending | Pending | Not observed |
+| Pending | SSH / OSC 52 | Pending | Pending | Pending | Not observed |
+| Pending | tmux | Pending | Pending | Pending | Not observed |
+| Pending | Direct OSC 52 | Pending | Pending | Pending | Not observed |
 
 ## Scope check
 
-V1 supports Linux terminals, including Linux under WSL. Native Windows, macOS, AI-service
-integration, schema migration, and packaging other than `go install` are not release targets.
-
-The throwaway interaction prototype on `prototype/worksheet-interaction` (`22db4db`) and its
-evaluation (`136e94a`) are design evidence only. Do not copy prototype code or its layout-switch
-controls into the release.
-
-## Multiline Insert Mode spot checks
-
-- [ ] Open a populated answer with `i`. Confirm a visible blinking insertion cursor, including
-      the reverse-video fallback or `TERM=dumb` marker, and repeat with `NO_COLOR=1`.
-- [ ] Move through Unicode with arrows, Home/End, word and document keys; delete in both
-      directions and use Ctrl-W without corrupting text.
-- [ ] Type a long paragraph, insert hard newlines with Ctrl-J and Alt-Enter, and paste several
-      paragraphs using bracketed paste. Confirm wrapping and vertical scrolling preserve text.
-- [ ] On an enhanced-keyboard terminal, try Ctrl-Enter and record whether it arrives distinctly.
-      Always verify Ctrl-J; legacy Ctrl-Enter distinction is not a release requirement.
-- [ ] Resize while editing at 80×24 and a smaller supported size. Confirm the selected slot,
-      editor cursor, and save/newline actions remain visible.
-- [ ] Finish with Esc, reopen, clear the draft and finish again, then undo. Confirm save-and-stay,
-      empty clear, and restoration of the complete prior answer. Enter must save-and-advance.
+V1 supports Linux terminals, including Linux under WSL. Native Windows/macOS, AI-service
+integration, legacy/schema migration, and packaging beyond `go install` are outside scope.
+Prototype branches are design evidence only; production ships neither prototype code nor
+layout-switch controls.

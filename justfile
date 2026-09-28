@@ -13,8 +13,8 @@ run *args:
     go run ./cmd/grill-tui {{ args }}
 
 # Run the full test suite
-test:
-    go test ./...
+test *args:
+    go test ./... {{ args }}
 
 # Format all Go sources
 fmt:

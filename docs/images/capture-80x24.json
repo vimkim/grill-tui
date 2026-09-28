@@ -1,0 +1,12 @@
+{
+  "captured_at": "2026-09-28T09:16:52.449447+00:00",
+  "source_revision": "7c23434ed929b600a285b478ffbd15f7432b0f34",
+  "binary_sha256": "8ee869b85a710ab46102d9b0b64153d5f7a3d3339bc1e0a78792f8fb146dcddd",
+  "terminal": "xterm-256color",
+  "columns": 80,
+  "rows": 24,
+  "renderer": "pyte 0.8.2 with CSI S/T support + Pillow 12.3.0",
+  "sample_worksheet": "planning",
+  "sample_range_start": 12,
+  "physical_blink_verified": false
+}

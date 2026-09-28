@@ -1,0 +1,67 @@
+[>4m[?1049h[?25l[?5W[?2004h[?1002h[?1006h[>4;2m[>1u[?u[H[2J[36;1mGrill TUI — Worksheet · Normal Mode[m
+Worksheet Name: planning · 10 Answer Slots
+Range: 12-21 · Answered: 0 · Last Answered Number: none
+[4GNo. │ Answer (blank = unanswered; > = selected)
+────────────────────────────────────────────────────────────────────────────────
+[33;1m> 12 │ [m
+  13 │
+  14 │
+  15 │
+  16 │
+  17 │
+  18 │
+  19 │
+  20 │
+  21 │
+
+Selected Answer 12 (full):
+(empty)[4B[36mStatus: Worksheet ready[m
+Actions: ↑/↓ j/k move · i/E edit · r/y/n answer
+? help · q quit · u undo · s copy[3;26H1 · Last Answered Number: 12[K
+
+
+  12 │ recommended
+[33;1m> 13 │ [m[17;18H3 [22;9H[36mPreset Answer committed[m[3;26H2 · Last Answered Number: 13[7d  13 │ yes
+[33;1m> 14 │ [m[17;18H4 [3;26H3 · Last Answered Number: 14[8d  14 │ no
+[33;1m> 15 │ [m[17;18H5 ]12;#c0c0c0[1 q[1;25H[36;1mInsert[m[11d[K
+Insert Mode — Answer Slot 15
+[40m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m[22;9H[36mEditing Custom Answer in Insert Mode[m[23;10HEnter commit+next · Esc save+stay[K
+Ctrl-J newline · Ctrl-Q save+quit[13d[?25h[?25lKeep the draft while resizing.[K
+Paste literal paragraphs.[K
+[40mSave with Esc, then undo with u.[K[m[?25h[?25l]112[0 q[1;25H[36;1mNormal[m
+
+[5D4 · Last Answered Number: 15[9d  15 │ Keep the draft while resizing. Paste literal paragraphs. Save with Esc, …
+[33;1m> 16 │ [m
+  17 │
+  18 │[K
+  19 │[K
+  20 │[K
+  21 │[K
+[K
+Selected Answer 16 (full):[K
+(empty)[K
+[K
+[K[22;9H[36mCustom Answer committed[m[K[23;10H↑/↓ j/k move · i/E edit · r/y/n answer
+? help · q quit · u undo · s copy[9d[33;1m> 15 │ Keep the draft while resizing. Paste literal paragraphs. Save with Esc, …[m
+  16 │[K[17;18H5 
+Keep the draft while resizing.
+Paste literal paragraphs.
+Save with Esc, then undo with u.[22;9H[36mSelection moved[m[K]12;#c0c0c0[1 q[1;25H[36;1mInsert[m[11d[K
+Insert Mode — Answer Slot 15
+Keep the draft while resizing.
+Paste literal paragraphs.
+[40mSave with Esc, then undo with u.[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m
+[30m[K[m[22;9H[36mEditing Custom Answer in Insert Mode[m[23;10HEnter commit+next · Esc save+stay[K
+Ctrl-J newline · Ctrl-Q save+quit[15;33H[?25h[?25lSave with Esc, then undo with u.[K
+[40mNewlines stay in the saved[K[m[C[?25h[?25l[40manswer.[m[?25h

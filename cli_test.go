@@ -42,6 +42,15 @@ var completeHelpBindingDescriptions = []string{
 }
 
 func TestMain(m *testing.M) {
+	if selected := os.Getenv("GRILL_TUI_TEST_BINARY"); selected != "" {
+		absolute, err := filepath.Abs(selected)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "resolve test binary: %v\n", err)
+			os.Exit(1)
+		}
+		grillTUIBinary = absolute
+		os.Exit(m.Run())
+	}
 	tempDir, err := os.MkdirTemp("", "grill-tui-tests-")
 	if err != nil {
 		panic(err)

@@ -1,0 +1,36 @@
+    Grill TUI — Worksheet · Insert Mode
+    Worksheet Name: planning · 10 Answer Slots
+    Range: 12-21 · Answered: 4 · Last Answered Number: 15
+       No. │ Answer (blank = unanswered; > = selected)
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      12 │ recommended
+      13 │ yes
+      14 │ no
+    > 15 │ Keep the draft while resizing. Paste literal paragraphs. Save with Esc, then undo with u.
+      16 │
+      17 │
+      18 │
+      19 │
+      20 │
+      21 │
+
+
+
+
+
+
+    Insert Mode — Answer Slot 15
+    Keep the draft while resizing.
+    Paste literal paragraphs.
+    Save with Esc, then undo with u.
+    Newlines stay in the saved answer.
+
+
+
+
+
+
+
+    Status: Editing Custom Answer in Insert Mode
+    Actions: Enter commit+next · Esc save+stay
+    Ctrl-J newline · Ctrl-Q save+quit

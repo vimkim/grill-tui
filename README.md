@@ -1,12 +1,10 @@
 # grill-tui
 
-A Linux terminal worksheet for answering a long run of numbered questions quickly, then
-pasting the whole set back into the conversation that asked them.
+A Linux terminal Worksheet for answering numbered questions quickly, then pasting the
+answers back into the conversation that asked them. Use one-key Presets for common answers,
+write multiline Custom answers, and copy a correctly numbered Answer List.
 
-When an AI grills you with twenty numbered questions, answering them in the chat box is
-miserable. You lose your place, you retype the same three answers, and the numbering drifts.
-`grill-tui` gives you a numbered grid, one-keystroke answers for the common cases, and a
-single key that copies every answer you gave, correctly numbered, straight to your clipboard.
+![Production Responsive Ledger at 80×24](docs/images/worksheet-80x24.png)
 
 ## Install
 
@@ -16,7 +14,7 @@ Install the latest tagged release with standard Go tooling:
 go install github.com/vimkim/grill-tui/cmd/grill-tui@latest
 ```
 
-If you want the source too:
+To install the current source:
 
 ```sh
 git clone https://github.com/vimkim/grill-tui
@@ -24,221 +22,316 @@ cd grill-tui
 just install
 ```
 
-Both routes put the binary wherever your Go installation sends binaries, which is `GOBIN`
-if you have set it and `GOPATH/bin` otherwise. The `just install` route prints the exact
-destination, which is useful the first time, since that directory is not always on `PATH`.
+Go installs into `GOBIN` when set, otherwise `GOPATH/bin`; add that directory to `PATH`.
+`just install` prints the destination. The tagged release may precede the workflow documented
+here; use the current source to try it before a matching release is published.
 
 ## Usage
 
-Run it in the directory you are working in:
+Run in the directory that should own the Worksheet:
 
 ```sh
-grill-tui
+grill-tui                         # implicit Worksheet Name: untitled
+grill-tui 12                      # select Answer Slot 12 without a prompt
+grill-tui --name planning         # independent named Worksheet
+grill-tui --name planning 12      # name and positional START compose
 ```
 
-The first run asks for a starting number, so the worksheet lines up with the question the
-AI just asked. Pass it directly to skip the prompt:
+A new Worksheet prompts for a positive starting number and initially has ten Answer Slots.
+An existing Worksheet shows its Last Answered Number and asks where to resume. Enter chooses
+that number plus one, or the first slot if no answers exist. Last Answered Number means the
+highest currently non-empty answer, even if there are gaps; it is not the most recently edited
+slot. Positional `START` bypasses the prompt and selects that number. Selecting outside the
+logical range expands it without replacing earlier answers. Answering or clearing-and-advancing
+from the final slot adds another slot. Large empty ranges are stored sparsely.
+
+Worksheet Names match `[a-z0-9][a-z0-9_-]{0,63}`: 1–64 characters, lowercase letters or digits
+first, then lowercase letters, digits, `_`, or `-`. Invalid names are rejected without
+normalization or storage access. `untitled` is reserved: omit `--name` to select it;
+explicit `--name untitled` is rejected.
+
+The subcommand comes first; omit `--name` for the default Worksheet:
 
 ```sh
-grill-tui 12
+grill-tui list
+grill-tui result --name planning                 # absolute SQLite path
+grill-tui result --name planning --answers       # complete Answer List
+grill-tui query 12 20 --name planning             # answered slots 12–20 inclusive
+grill-tui query --name planning 12 20             # either flag position works
+grill-tui config defaults
+grill-tui config install                         # refuses to overwrite configuration
+grill-tui config install --force                 # backs up the old file before replacement
+grill-tui help
+grill-tui version
 ```
 
-Discover the complete command surface with `grill-tui help` (or `-h`/`--help`).
-Command-specific help is available as `grill-tui help launch`, `grill-tui help list`,
-`grill-tui help result`, `grill-tui help query`, and `grill-tui help config`; subcommands
-also accept `-h` and `--help` directly.
+`list` prints `NAME`, `RANGE`, `ANSWERED`, `LAST`, and `UPDATED`, ordered by most recent update
+first (name breaks equal-time ties), including `untitled`. An empty Worksheet's `LAST` is `—`.
+Archives are excluded. If any active Worksheet cannot be read, discovery names every unreadable
+Worksheet on stderr and exits nonzero rather than presenting an incomplete list.
 
-Print build identity with `grill-tui version`, `grill-tui -v`, or
-`grill-tui --version`. Tagged binaries use the format `grill-tui vX.Y.Z`.
-Development binaries print `grill-tui devel` and add the abbreviated Git revision in
-parentheses when Go build information provides one.
+`result --answers` and `query` omit unanswered slots, order answers by number, and indent
+multiline continuation lines beneath the answer text. Output contains stored answers and numbers;
+question text is never stored or invented. Empty results have empty stdout and succeed. Query
+bounds outside the range do not expand it. `list`, `result`, and `query` are read-only: they do
+not create or repair databases, acquire a writer lock, or mutate saved Worksheet state.
 
-The worksheet belongs to the directory you started it from. Reopening it reports the last
-answered number and asks where to resume; Enter continues after that answer (or at the first
-slot when the worksheet is empty). Supplying a starting number selects that slot directly:
-
-```sh
-grill-tui 12
-```
-
-Earlier answers remain editable, and choosing a number outside the current range expands the
-worksheet without replacing its answers.
-
-You get ten numbered slots to begin with. Answer the last one and another appears, so a
-long interview never runs out of room.
+`help`, `-h`, and `--help` show usage. Use `help launch`, `help list`, `help result`, `help query`,
+`help config`, or a subcommand's `--help` for specific help. `version`, `-v`, and `--version`
+print `grill-tui vX.Y.Z` for tagged binaries, or `grill-tui devel` with an abbreviated Git
+revision when build metadata provides one. Help/version do not open or lock storage. Misspelled
+flags fail with a useful suggestion. Configuration commands operate on user configuration,
+without opening a Worksheet.
 
 ## Keys
 
-| Key | What it does |
+Normal Mode bindings are case-sensitive. Uppercase `C`, `D`, `E`, and `Y` invoke commands.
+
+| Normal Mode key | Action |
 | --- | --- |
-| `↑` `↓`, `j` `k`, `Ctrl-N` `Ctrl-P` | Move between slots |
-| `g` `g` | Jump to the first Answer Slot |
-| `Space` | Skip without answering |
-| `r` `y` `n` | Answer `recommended`, `yes`, `no` |
-| `1`-`5` | Answer with that number |
-| `a`-`e` | Answer with that letter, keeping the case you typed |
-| `x` | Answer `explain further` |
-| `i` | Edit the selected answer in multiline Insert Mode |
-| `o` | Write a custom answer in your editor |
-| `Esc` | In Insert Mode, save and return to Normal Mode on the same slot |
-| `u` | Undo the last change |
-| `s` or `Ctrl-S` | Copy every answer to the clipboard |
-| `Ctrl-R` twice within two seconds | Reset the Worksheet |
-| `?` | Full help |
+| `↑` / `↓`, `k` / `j`, `Ctrl-P` / `Ctrl-N` | Move between Answer Slots |
+| `←` / `→` | Rebase every slot number by −1 / +1, preserving answers; invalid endpoints are refused |
+| `gg` | Select the first slot |
+| `G` | Select the Last Answered Number, or the first slot if empty |
+| `Space` | Clear the current answer and advance; append a blank slot at the bottom |
+| `r` / `R`, `y`, `n` / `N` | Answer `recommended`, `yes`, `no`, then advance |
+| `1`–`5`, `a`–`e`, `A` / `B` | Answer with the exact number or letter, then advance |
+| `x` | Answer `explain further`, then advance |
+| `i` | Edit the current Custom answer in Insert Mode |
+| `E` | Edit the current answer with an external editor |
+| `O` / `o` | Insert and select a blank slot above / below, shifting later answers with their numbers |
+| `D` | Delete the slot and shift later slots upward; deleting the only slot is refused |
+| `Backspace` / `Delete` | Clear the answer, keeping the slot and selection |
+| `u` | Undo the last meaningful answer edit, clear, Preset, rebase, insertion, or deletion |
+| `s`, `Ctrl-S`, `C`, `Y` | Copy the complete Answer List |
+| `PgUp` / `PgDn` | Scroll the selected answer preview |
+| `Ctrl-R` twice within two seconds | Archive and reset the selected Worksheet |
+| `?` | Open grouped help with the effective bindings |
 | `q`, `Ctrl-Q`, `Ctrl-C` | Quit |
+| `Esc` | Do nothing |
 
-Every answer advances to the next slot, so you can hold a rhythm without reaching for the
-arrow keys. Capital letters work wherever lowercase does. The mouse works too: click to
-select a slot, scroll to move through them.
-
-Long answers are truncated in the grid so it stays scannable, and the selected answer is
-always shown in full underneath.
-
-## Copying your answers
-
-`s` copies only the slots you actually answered, each one numbered, with continuation lines
-of multi-line answers indented to line up under the first. Paste it back into the
-conversation and the numbering matches the questions.
-
-`Ctrl-S` does the same thing, but some terminals swallow it for flow control, which is why
-plain `s` is the one to reach for.
-
-The clipboard is found automatically. On WSL it uses `clip.exe`, on Wayland `wl-copy`, and
-on X11 `xclip` or `xsel`. If none of those are available, which is the normal situation over
-SSH, it falls back to OSC 52 and asks the terminal itself to take the text. The status line
-names whichever one worked.
+A blank clear or other no-op preserves the previous one-level undo. Slot deletion selects the
+shifted-in slot, or the new bottom slot. Click a ledger row to select it. Wheel over the ledger
+moves three slots and clamps at range boundaries; a wheel at a true boundary is a no-op. Wheel
+over the preview scrolls its wrapped content without moving selection.
 
 ## Custom answers
 
-Press `i` to open the selected Answer Slot in the Bubbles v2 multiline textarea. `Enter`
-commits the draft and advances, extending the last slot when necessary. `Esc` commits and
-stays on the current slot. Finishing an empty draft clears the answer. One Normal Mode `u`
-restores the complete answer from before the edit; unchanged drafts preserve the previous undo.
+`i` opens the selected answer in the maintained Bubbles v2 multiline textarea.
 
-Use arrows for character and line movement, Home/End for line boundaries, Ctrl-Home/Ctrl-End
-for document boundaries, and Ctrl-Left/Ctrl-Right or Alt-B/Alt-F for word movement. Backspace
-and Delete erase before and after the cursor; Ctrl-W erases the previous word. Long lines
-soft-wrap without adding stored newlines, and the editor scrolls to keep the cursor visible.
-Bracketed paste inserts text literally, including hard newlines, without running Worksheet
-commands.
+| Insert Mode key | Action |
+| --- | --- |
+| `Enter` | Save and advance, extending the range when needed |
+| `Esc` | Save and stay, returning to Normal Mode |
+| `Ctrl-Q`, `Ctrl-C` | Save and stay, then quit |
+| `Ctrl-J`, `Alt-Enter`, enhanced `Ctrl-Enter` | Insert a stored hard newline |
 
-Ctrl-Enter, Ctrl-J, and Alt-Enter insert a stored hard newline. **Ctrl-J is the fallback** when
-a terminal cannot distinguish Ctrl-Enter from Enter. The editor prefers a real blinking
-terminal cursor, uses Bubbles' reverse-video cursor when terminal capabilities are unknown,
-and uses a blinking `|` marker for `TERM=dumb`. `NO_COLOR` preserves these cursor cues.
-Text selection, search/replace, highlighting, and a separate Insert Mode undo history are
-outside this editor's scope.
+Finishing an empty draft clears the answer. A completed edit is one Normal Mode undo action;
+an unchanged draft preserves the previous undo. Save failures retain the draft and keep the
+process running, including save-and-quit below the minimum terminal size. Typed `q` remains
+answer text. Resize to recover the full editor, or use the configured save/stay or save/quit keys.
 
-The maintained textarea currently supports at most 10,000 hard lines. Insert Mode refuses an
-oversized answer, paste, or newline before changing any text. Use `E` (the external editor)
-for larger answers; their complete saved content and normal undo remain intact. Paste through
-the terminal's bracketed-paste command rather than the textarea's clipboard shortcut.
-CRLF paste becomes one LF per hard newline;
-the textarea expands tabs to four spaces and removes other control characters. An untouched
-seeded answer retains its original bytes, including CRLF and tabs; an edited draft uses the
-textarea's normalized text.
+Use arrows for character/line movement, Home/End for line boundaries, Ctrl-Home/Ctrl-End for
+document boundaries, and Ctrl-Left/Ctrl-Right or Alt-B/Alt-F for word movement. Backspace/Delete
+erase before/after the cursor; Ctrl-W erases the previous word. Help lists the supported
+additional textarea controls. Soft wrapping adds no stored newlines, and the editor scrolls
+vertically to keep the cursor visible. There is no editor text selection, search/replace,
+syntax highlighting, or separate Insert Mode undo history.
 
-These Insert Mode actions can be remapped separately from Normal Mode. A sequence prefix such
-as the first `g` in `gg` appears in the status line, expires after one second by default,
-and is cancelled if the next key does not match. That next key still performs its usual action.
+**Ctrl-J is the required newline fallback.** Some terminals cannot distinguish Ctrl-Enter
+from Enter; enhanced keyboard reporting is needed for a distinct Ctrl-Enter event. The editor
+prefers a real blinking terminal cursor, uses a reverse-video virtual cursor when capabilities
+are unknown, and uses a blinking `|` marker for `TERM=dumb`. `NO_COLOR` keeps those cursor cues.
+Physical visibility and blink require the [real-terminal checks](docs/release-checklist.md).
 
-Press `o` to open the current answer in your editor, which is `$VISUAL` if set and `$EDITOR`
-otherwise. Save and exit successfully to commit and advance. An editor error leaves the Answer
-Slot unchanged. The configured value is treated as a single executable path, so if you need
-flags, point it at a small wrapper script.
+Terminal bracketed paste inserts text literally, including newlines and command letters;
+it does not invoke Worksheet actions. Use the terminal's paste command: the textarea clipboard
+shortcut is disabled. CRLF paste becomes LF; tabs expand to four spaces and other control
+characters are removed. An untouched seeded answer retains its original bytes, including CRLF
+and tabs; a changed draft uses normalized textarea text. The textarea supports at most 10,000
+hard lines. An oversized saved answer, paste, or newline is refused before text changes;
+use `E` for larger answers. Their saved bytes and Normal Mode undo remain intact.
 
-## Where things are kept
+`E` uses `$VISUAL` first, falling back to `$EDITOR` only when `$VISUAL` is empty or unset.
+An invalid nonempty `$VISUAL` reports failure rather than trying `$EDITOR`. The value is one
+executable path, not a shell command; use a wrapper script for flags. The editor receives a
+private temporary file seeded with the complete answer. A successful changed result commits
+and advances. An exactly unchanged file is a true no-op, preserving selection and prior undo.
+An editor error or unreadable result preserves the answer, selection, and undo and reports failure.
 
-Each Worksheet keeps its answers and interaction state in
-`.grill-data/<name>/worksheet.sqlite` in the directory where you started the tool. A validated
-SQLite backup is kept beside it as `worksheet.backup.sqlite`. If the primary is missing or
-corrupt, Grill TUI recovers from a valid backup while preserving corrupt primary bytes under a
-timestamped `worksheet.corrupt-*.sqlite` name. If neither database is usable, it stops with a
-repair message instead of creating an empty Worksheet. The data root contains its own
-`.gitignore`, uses owner-only permissions, and each Worksheet has its own single-writer lock.
+![Production Insert Mode at 120×36](docs/images/insert-120x36.png)
 
-To start over safely, press `Ctrl-R` twice within two seconds. The first press only arms reset;
-any other key or expiry cancels it. Confirmation saves a valid, timestamped database under
-`.grill-data/<name>/archive/`, removes the active primary and backup, retains every earlier
-archive, and returns to the starting-number prompt for the same Worksheet Name.
+Both screenshots capture actual production PTY terminal cells, with a separate renderer's
+palette, font, and title strip. They are static observations, so they cannot verify physical
+cursor blink. [Raw ANSI, text, and provenance](docs/images/README.md) identify the source binary
+and dimensions; the throwaway prototype is design evidence only.
 
-Colors are used where the terminal supports them. Set `NO_COLOR` to turn them off.
+## Copying your answers
+
+`s`, `Ctrl-S`, `C`, and `Y` copy only answered slots using the same Answer List format as
+`result --answers` and `query`. Some terminals intercept Ctrl-S for flow control; plain `s`
+is the dependable alternative. With no answers, the clipboard is left unchanged.
+
+Available backends are tried in order: WSL `clip.exe`, Wayland `wl-copy`, X11 `xclip`, then
+`xsel`, followed by OSC 52 to the controlling terminal. Desktop backends require their platform
+environment variables and executables. A failing backend falls through to the next available
+route. The status names the successful route; when all routes fail it reports an error without
+changing answers. OSC 52 success means the sequence was written; the terminal or tmux must
+permit clipboard updates for it to reach the actual clipboard. `TERM=dumb` cannot use that
+fallback. Verify actual desktop/SSH clipboard receipt with the release checklist.
+
+## Storage and SQL
+
+Each Worksheet has one authoritative SQLite database:
+
+```text
+.grill-data/<name>/worksheet.sqlite
+.grill-data/<name>/worksheet.backup.sqlite
+.grill-data/<name>/worksheet.lock
+.grill-data/<name>/archive/<timestamp>.sqlite
+```
+
+Data directories use owner-only `0700` permissions; databases, backups, locks, archives, and
+data files use `0600`. `.grill-data/.gitignore` excludes saved answers from Git. SQLite owns
+answers, numbering, and saved interaction/undo state; there is no JSON mirror or generated
+export database. The [architecture decision](docs/adr/0001-sqlite-per-worksheet.md) records why.
+
+The stable public SQL views expose these columns **in this order**:
+
+| View | Columns |
+| --- | --- |
+| `answer_slots` | `question_number`, `answer`, `is_answered` |
+| `answered_questions` | `question_number`, `answer` |
+| `worksheet_info` | `worksheet_name`, `first_number`, `last_number`, `last_answered_number`, `answered_count`, `updated_at` |
+
+`answer_slots` includes every logical slot, even sparsely stored blanks: unanswered `answer`
+is `''` and `is_answered` is `0`; non-empty answers use `1`. `answered_questions` omits blanks.
+`worksheet_info` contains one row; `last_answered_number` is `NULL` when empty, otherwise the
+highest answered number, and `updated_at` is an RFC 3339 timestamp. SQL rows have no guaranteed
+order without `ORDER BY`. Private tables are not a compatibility interface.
+
+With the optional SQLite CLI installed:
+
+```sh
+db="$(grill-tui result --name planning)"
+sqlite3 -readonly "$db" 'SELECT question_number, answer, is_answered FROM answer_slots ORDER BY question_number;'
+sqlite3 -readonly "$db" 'SELECT question_number, answer FROM answered_questions WHERE question_number BETWEEN 12 AND 20 ORDER BY question_number;'
+sqlite3 -readonly "$db" 'SELECT worksheet_name, first_number, last_number, last_answered_number, answered_count, updated_at FROM worksheet_info;'
+```
+
+Different Worksheet Names can have simultaneous TUI writers. A per-name application `flock`
+rejects a second writer for the same Worksheet clearly. SQLite transactions and WAL allow
+concurrent read-only CLI and external SQLite readers to inspect committed answers while the
+TUI is open. Use `-readonly` for external clients. External writes are unsupported: they bypass
+application locking, undo, permission, and backup guarantees.
+
+The application creates consistent SQLite backups and validates them before trusting them.
+Interactive opening recovers a missing or corrupt primary from a valid backup, preserving
+corrupt primary bytes as `worksheet.corrupt-*.sqlite` first. If neither copy is usable, it
+stops with a repair message instead of creating an empty Worksheet. Unsupported schemas are
+refused; legacy `.grill-tui` state is ignored. No legacy import or schema migration is provided.
+
+`Ctrl-R` first arms reset; another key or expiry cancels it. A second Ctrl-R within two seconds
+writes a valid timestamped archive, removes the active primary and backup, and returns to the
+same Worksheet Name's starting-number prompt. Earlier archives remain indefinitely. Merely
+opening or resuming a Worksheet never resets, replaces, or archives its answers.
+
+## Responsive layout
+
+The Responsive Ledger puts a compact product/mode/name/range/progress header above the ledger,
+then a bounded preview or editor, a separate status line, and mode-specific actions. At 80×24,
+Normal Mode shows ten ledger rows with a compact preview; Insert Mode gives more height to the
+editor. Taller screens show more slots. Content is centered and capped at 112 columns; the
+minimum supported size is 50×15, with an explicit notice below that size. Long names, header
+metadata, and status messages can clip compactly at narrow widths.
+
+The preview is bounded; PgUp/PgDn and its panel wheel reveal hidden wrapped lines. Resize,
+preview scrolling, and help scrolling change only the visible layout, without saving Worksheet
+state or losing answers, selection, an Insert draft, or undo. Colors enhance textual selection,
+blank, mode, warning, and error cues. Set `NO_COLOR=1` to disable colors.
+Whitespace-only non-empty Custom answers keep an `(answered, blank)` ledger cue so they
+remain distinguishable from unanswered slots.
 
 ## Customizing keys
 
-Print the complete default Keymap as TOML with:
+`config defaults` prints complete TOML. `config install` writes
+`$XDG_CONFIG_HOME/grill-tui/config.toml` (normally `~/.config/grill-tui/config.toml`) and refuses
+to overwrite it. `--force` saves a timestamped backup first. Unknown actions, invalid keys,
+wrong value types, duplicate bindings, and ambiguous prefixes in the same mode are rejected
+before opening a Worksheet.
 
-```sh
-grill-tui config defaults
-```
+Bindings are arrays and mode-specific: `[keymap]` for Normal Mode, `[keymap.insert]` for Insert
+Mode, `[keymap.prompt]` for starting/resume prompts, and `[keymap.help_view]` for the help overlay.
+Each binding can be a single key (`"z"`), contiguous sequence (`"gg"`), or named-key sequence
+(`"ctrl+x ctrl+y"`). Sequences are case-sensitive. A pending prefix appears in status, expires
+after one second by default, and is cancelled by a mismatch; the nonmatching key still performs
+its normal action. Combined terminal input and successive keys behave alike.
 
-`grill-tui config install` creates that file in the platform's XDG configuration
-directory without overwriting an existing file. To intentionally replace it, use
-`grill-tui config install --force`; the command saves the previous file beside it as a
-timestamped backup first.
-
-Every action accepts an array of key names, so an action can have multiple bindings. The
-configuration is strict: unknown actions, invalid key names, conflicting bindings, and
-wrong value types are rejected before a Worksheet is opened. For
-example, this keeps `q` as the only quit binding and makes `z` and `v` move down:
-
-```toml
-[keymap]
-move_down = ["z", "v"]
-quit = ["q"]
-```
-
-Normal Mode bindings live under `[keymap]`, Insert Mode bindings under
-`[keymap.insert]`, and starting-number prompt bindings under `[keymap.prompt]`. A binding
-can be a single key (`"z"`), a contiguous sequence (`"gg"`), or a space-separated sequence
-of named keys (`"ctrl+x ctrl+y"`). Bindings in the same mode cannot be duplicates or
-prefixes of one another. To adjust the sequence window:
+For example, remap movement and give Ctrl-Q save-and-stay while keeping Ctrl-C save-and-quit:
 
 ```toml
 [input]
-sequence_timeout_ms = 1000 # 100–5000
+sequence_timeout_ms = 1000 # allowed: 100–5000 milliseconds
+
+[keymap]
+move_down = ["z", "v"]
+quit = ["q"]
+preview_up = ["pgup"]
+preview_down = ["pgdown"]
 
 [keymap.insert]
-commit = ["enter"] # save and advance
-finish = ["esc", "ctrl+q"] # save and stay
+commit = ["enter"]
+finish = ["esc", "ctrl+q"]
+save_quit = ["ctrl+c"] # remove Ctrl-Q here to avoid a same-mode conflict
 newline = ["ctrl+enter", "ctrl+j", "alt+enter"]
+
+[keymap.help_view]
+up = ["up", "k"]
+down = ["down", "j"]
+page_up = ["pgup"]
+page_down = ["pgdown", "space"]
+first = ["home"]
+last = ["end"]
+close = ["?", "esc"]
+quit = ["q", "ctrl+q", "ctrl+c"]
 ```
 
-Help always shows the effective bindings, including actions intentionally set to `[]`.
-`quit` may omit `ctrl+c`, but it cannot be empty. `copy` must retain at least one route
-other than `ctrl+s`, since some terminals intercept that control key. Insert Mode `commit` and `finish`
-and prompt `submit` and `quit` must also retain at least one binding each.
+Help groups Navigation, Answering, Editing, Structure, Output, and Worksheet, shows effective
+bindings including `[]` as unbound, and pages at small sizes. The help controls above are the
+defaults; closing help preserves Worksheet state and undo. Normal `quit`, Insert `commit`,
+`finish`, and `save_quit`, prompt `submit` and `quit`, and help `close` and `quit` must retain at
+least one binding each. `copy` must retain a route other than Ctrl-S. Mode separation lets the
+same key do different things in Normal, Insert, prompt, and help modes.
 
 ## V1 platform boundary
 
-V1 supports Linux terminals, including Linux under WSL in Windows Terminal, Wayland, X11, SSH,
-and tmux. Native Windows and macOS are not supported. The program does not connect to an AI
-service, migrate unsupported Worksheet schemas, or ship through packaging systems other than
-`go install`.
-
-Maintainers use the [manual V1 compatibility checklist](docs/release-checklist.md) for the real
-terminal behavior that headless CI cannot reproduce reliably. The interaction prototype on
-branch `prototype/worksheet-interaction` at `22db4db`, with evaluation at `136e94a`, is design
-evidence only; its code and layout-switch controls are not part of production.
+V1 supports Linux terminals, including Linux under WSL in Windows Terminal, Wayland, X11,
+SSH, and tmux. Native Windows and macOS, AI-service integration, schema/legacy migration,
+and packaging beyond `go install` are outside this release. See the
+[release checklist](docs/release-checklist.md) for real-terminal observations and outstanding
+manual checks. Prototype code and layout-switch controls are not part of production.
 
 ## Development
 
 The project uses [just](https://github.com/casey/just):
 
 ```sh
-just           # list the recipes
-just run 12    # run from source, with an optional starting number
-just check     # formatting, vet, and the full test suite
-just build     # build into .tmp/
-just install   # install from this source tree
-just smoke-install # install into an isolated GOBIN and exercise that binary
+just                 # list recipes
+just run --name planning 12
+just check           # formatting, vet, complete acceptance suite
+just test -run TestInstalledWorksheetWorkflow -count=1 -timeout=90s
+just build           # build into .tmp/
+just install         # install current source and print its destination
+just smoke-install   # isolated install, named PTY workflow, CLI and public SQL
 ```
 
-`just check` is the gate to run before pushing. The test suite drives the real binary
-through a pseudo-terminal, so it exercises the keys as a terminal actually delivers them.
-GitHub Actions runs the same formatting, vet, test, and installed-command gates from a clean
-checkout.
+Acceptance tests drive a freshly compiled executable through subprocesses and a PTY. The
+installed smoke uses the same harness with a test-only external executable selector, installs
+through `just install` into a temporary `GOBIN`, and runs the named workflow through `just test`.
+It isolates working/configuration directories and checks persisted multiline answers, resume,
+live readers, list/result/query/config/help/version, and public SQL. Production CLI contains no
+test routes. Run `just check` before pushing; GitHub Actions runs the repository gates.
 
 ## License
 
-grill-tui is available under the [MIT License](LICENSE).
+Available under the [MIT License](LICENSE).
