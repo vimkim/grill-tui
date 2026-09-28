@@ -37,7 +37,7 @@ var completeHelpBindingDescriptions = []string{
 	"Presets: r/R recommended; y yes; n/N no", "Choices: 1–5; a–e; A/B",
 	"Explain: x", "Custom: i inline; E external editor",
 	"Insert Mode: Enter commit+next; Esc save+stay", "Ctrl-J", "hard newline",
-	"Correct: Backspace/Delete clear; u undo", "Mouse: click/wheel; Copy: s/Ctrl-S",
+	"Correct: Backspace/Delete clear; u undo", "Mouse: click/wheel; Copy: s/Ctrl-S/C/Y",
 	"Reset: Ctrl-R twice within two seconds", "Help: ?; Quit: q, Ctrl-Q, Ctrl-C",
 }
 
@@ -431,7 +431,7 @@ func TestConfigDefaultsPrintsTheCompleteAuthoritativeKeymap(t *testing.T) {
 		`choice_a = ["a"]`, `choice_b = ["b"]`, `choice_c = ["c"]`, `choice_d = ["d"]`, `choice_e = ["e"]`,
 		`choice_upper_a = ["A"]`, `choice_upper_b = ["B"]`,
 		`explain = ["x"]`, `inline = ["i"]`, `external = ["E"]`, `clear = ["backspace", "delete"]`, `undo = ["u"]`,
-		`copy = ["s", "ctrl+s"]`, `reset = ["ctrl+r"]`, `help = ["?"]`, `quit = ["q", "ctrl+q", "ctrl+c"]`,
+		`copy = ["s", "ctrl+s", "C", "Y"]`, `reset = ["ctrl+r"]`, `help = ["?"]`, `quit = ["q", "ctrl+q", "ctrl+c"]`,
 	} {
 		if !strings.Contains(result.stdout, line+"\n") && result.stdout != line+"\n" {
 			t.Fatalf("config defaults is missing %q:\n%s", line, result.stdout)
@@ -1300,19 +1300,69 @@ func TestUndoInlineCommitRestoresAffectedSlot(t *testing.T) {
 }
 
 func TestUndoExternalEditorCommitRestoresAffectedSlot(t *testing.T) {
+	workingDir := t.TempDir()
 	editor := writeEditorFixture(t, filepath.Join(t.TempDir(), "editor"), `#!/bin/sh
-printf 'external answer' > "$1"
+printf 'external 한글\nsecond 界 line' > "$1"
 `)
-	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{
+	terminal := startTerminalWithEnvironment(t, workingDir, environmentOverrides{
 		values:  map[string]string{"VISUAL": editor},
 		removed: []string{"EDITOR"},
 	}, "30")
+	seed := "original 界\nanswer"
+	terminal.send(t, "i")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 30")
+	terminal.send(t, "\x1b[200~"+seed+"\x1b[201~")
+	terminal.send(t, "\x1b")
+	terminal.waitFor(t, "Custom Answer committed")
 	terminal.send(t, "E")
 	terminal.waitForSelection(t, 31)
+	assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{30: "external 한글\nsecond 界 line"})
 
-	assertUndoRestoresAnswer(t, terminal, 30, "")
+	terminal.send(t, "u")
+	terminal.waitFor(t, "Undid Answer Slot 30")
+	terminal.waitForSelection(t, 30)
+	assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{30: seed})
+	terminal.send(t, "u")
+	terminal.waitFor(t, "Nothing to undo")
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
+	assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{30: seed})
+}
+
+func TestUnchangedExternalEditorPreservesSelectionAndPriorUndo(t *testing.T) {
+	for _, selected := range []int{30, 31, 39} {
+		t.Run(fmt.Sprintf("selected-%d", selected), func(t *testing.T) {
+			workingDir := t.TempDir()
+			editor := writeEditorFixture(t, filepath.Join(t.TempDir(), "unchanged-editor"), "#!/bin/sh\nexit 0\n")
+			terminal := startTerminalWithEnvironment(t, workingDir, environmentOverrides{
+				values:  map[string]string{"VISUAL": editor},
+				removed: []string{"EDITOR"},
+			}, "30")
+			answer := "한글 界\nsecond line\n"
+			terminal.send(t, "i")
+			terminal.waitFor(t, "Insert Mode — Answer Slot 30")
+			terminal.send(t, "\x1b[200~"+answer+"\x1b[201~")
+			terminal.send(t, "\r")
+			terminal.waitForSelection(t, 31)
+			if selected == 30 {
+				terminal.send(t, "k")
+			} else {
+				for number := 32; number <= selected; number++ {
+					terminal.send(t, "j")
+					terminal.waitForSelection(t, number)
+				}
+			}
+			terminal.waitForSelection(t, selected)
+			terminal.send(t, "E")
+			terminal.waitFor(t, "External editor unchanged; Answer Slot unchanged")
+			terminal.waitForSelection(t, selected)
+			assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{30: answer})
+			assertUndoRestoresAnswer(t, terminal, 30, "")
+			terminal.send(t, "q")
+			terminal.waitForExit(t)
+			assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{})
+		})
+	}
 }
 
 func TestUndoClearRestoresClearedAnswer(t *testing.T) {
@@ -1433,8 +1483,10 @@ func TestVisualEditorWithSpacesReceivesSeedAndCommitsMultilineCustomAnswer(t *te
 	workingDir := t.TempDir()
 	fixtureDir := t.TempDir()
 	seedCapture := filepath.Join(fixtureDir, "seed capture.txt")
+	draftCapture := filepath.Join(fixtureDir, "draft path.txt")
 	visual := writeEditorFixture(t, filepath.Join(fixtureDir, "visual editor with spaces"), `#!/bin/sh
-cp "$1" "$SEED_CAPTURE"
+cp -p "$1" "$SEED_CAPTURE"
+printf '%s' "$1" > "$DRAFT_CAPTURE"
 printf 'first line\nsecond 界 line' > "$1"
 `)
 	editor := writeEditorFixture(t, filepath.Join(fixtureDir, "fallback-editor"), `#!/bin/sh
@@ -1442,13 +1494,16 @@ printf 'wrong editor' > "$1"
 `)
 
 	terminal := startTerminalWithEnvironment(t, workingDir, environmentOverrides{values: map[string]string{
-		"VISUAL":       visual,
-		"EDITOR":       editor,
-		"SEED_CAPTURE": seedCapture,
+		"VISUAL":        visual,
+		"EDITOR":        editor,
+		"SEED_CAPTURE":  seedCapture,
+		"DRAFT_CAPTURE": draftCapture,
 	}}, "30")
 	terminal.send(t, "i")
 	terminal.waitFor(t, "Insert Mode — Answer Slot 30")
-	terminal.send(t, "seeded answer\r")
+	seededAnswer := "\nseeded 한글 🧑‍💻\n\nlast line\n"
+	terminal.send(t, "\x1b[200~"+seededAnswer+"\x1b[201~")
+	terminal.send(t, "\r")
 	terminal.waitForSelection(t, 31)
 	terminal.send(t, "k")
 	terminal.waitForSelection(t, 30)
@@ -1462,8 +1517,16 @@ printf 'wrong editor' > "$1"
 	if err != nil {
 		t.Fatalf("read editor seed capture: %v", err)
 	}
-	if string(seed) != "seeded answer" {
-		t.Fatalf("editor draft seed = %q, want %q", seed, "seeded answer")
+	if string(seed) != seededAnswer {
+		t.Fatalf("editor draft seed = %q, want %q", seed, seededAnswer)
+	}
+	assertFilePermissions(t, seedCapture, 0o600)
+	draftPath, err := os.ReadFile(draftCapture)
+	if err != nil {
+		t.Fatalf("read external draft path: %v", err)
+	}
+	if _, err := os.Stat(string(draftPath)); !os.IsNotExist(err) {
+		t.Fatalf("external draft was not removed after editor completion: %v", err)
 	}
 	terminal.send(t, "k")
 	screen = terminal.waitFor(t, "Selected Answer 30 (full):\nfirst line\nsecond 界 line")
@@ -1551,7 +1614,8 @@ func TestExternalEditorErrorsAreActionableAndLeaveAnswerUnchanged(t *testing.T) 
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			terminal := startTerminalWithEnvironment(t, t.TempDir(), test.env, "60")
+			workingDir := t.TempDir()
+			terminal := startTerminalWithEnvironment(t, workingDir, test.env, "60")
 			terminal.send(t, "r")
 			terminal.waitForSelection(t, 61)
 			terminal.send(t, "k")
@@ -1562,8 +1626,11 @@ func TestExternalEditorErrorsAreActionableAndLeaveAnswerUnchanged(t *testing.T) 
 			if !strings.Contains(screen, "> 60 │ recommended") || !strings.Contains(screen, "Selected Answer 60 (full):\nrecommended") {
 				t.Fatalf("editor error changed the selected Answer Slot:\n%s", screen)
 			}
+			assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{60: "recommended"})
+			assertUndoRestoresAnswer(t, terminal, 60, "")
 			terminal.send(t, "q")
 			terminal.waitForExit(t)
+			assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{})
 		})
 	}
 }
@@ -1707,27 +1774,33 @@ func TestLongAnswerIsTruncatedInGridAndShownInFullPreview(t *testing.T) {
 	}
 }
 
-func TestSCopiesExactAnswerListToWaylandClipboard(t *testing.T) {
-	workingDir := t.TempDir()
-	installCopyAnswerListFixture(t, workingDir)
-	fixtureDir := t.TempDir()
-	capturePath := filepath.Join(fixtureDir, "clipboard")
-	writeEditorFixture(t, filepath.Join(fixtureDir, "wl-copy"), "#!/bin/sh\n/bin/cat > \"$CAPTURE\"\n")
+func TestCopyAliasesSendCanonicalAnswerList(t *testing.T) {
+	for _, key := range []string{"s", "\x13", "C", "Y"} {
+		t.Run(fmt.Sprintf("key-%q", key), func(t *testing.T) {
+			workingDir := t.TempDir()
+			installCopyAnswerListFixture(t, workingDir)
+			fixtureDir := t.TempDir()
+			capturePath := filepath.Join(fixtureDir, "clipboard")
+			writeEditorFixture(t, filepath.Join(fixtureDir, "wl-copy"), "#!/bin/sh\n/bin/cat > \"$CAPTURE\"\n")
 
-	terminal := startTerminalWithEnvironment(t, workingDir, environmentOverrides{values: map[string]string{
-		"PATH":            fixtureDir,
-		"WAYLAND_DISPLAY": "wayland-test",
-		"CAPTURE":         capturePath,
-	}}, "998")
-	copyAndExit(t, terminal, "s", "Answer List copied")
+			terminal := startTerminalWithEnvironment(t, workingDir, environmentOverrides{values: map[string]string{
+				"PATH":            fixtureDir,
+				"WAYLAND_DISPLAY": "wayland-test",
+				"CAPTURE":         capturePath,
+			}}, "998")
+			copyAndExit(t, terminal, key, "Answer List copied")
 
-	copied, err := os.ReadFile(capturePath)
-	if err != nil {
-		t.Fatalf("read Wayland clipboard capture: %v", err)
-	}
-	want := exactAnswerListFixture
-	if string(copied) != want {
-		t.Fatalf("copied Answer List = %q, want %q", copied, want)
+			copied, err := os.ReadFile(capturePath)
+			if err != nil {
+				t.Fatalf("read Wayland clipboard capture: %v", err)
+			}
+			if string(copied) != exactAnswerListFixture {
+				t.Fatalf("copied Answer List = %q, want %q", copied, exactAnswerListFixture)
+			}
+			if result := runCLI(t, workingDir, environmentOverrides{}, "result", "--answers"); result.err != nil || result.stderr != "" || result.stdout != string(copied) {
+				t.Fatalf("result --answers = %#v, want exact copied Answer List", result)
+			}
+		})
 	}
 }
 
@@ -1752,29 +1825,6 @@ func TestCopyWithNoAnswersLeavesClipboardUnchanged(t *testing.T) {
 	}
 	if string(copied) != "keep this" {
 		t.Fatalf("clipboard changed to %q, want existing content preserved", copied)
-	}
-}
-
-func TestCtrlSCopiesAnswerListWhenDelivered(t *testing.T) {
-	fixtureDir := t.TempDir()
-	capturePath := filepath.Join(fixtureDir, "clipboard")
-	writeEditorFixture(t, filepath.Join(fixtureDir, "wl-copy"), "#!/bin/sh\n/bin/cat > \"$CAPTURE\"\n")
-	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{values: map[string]string{
-		"PATH":            fixtureDir,
-		"WAYLAND_DISPLAY": "wayland-test",
-		"CAPTURE":         capturePath,
-	}}, "20")
-	terminal.send(t, "r")
-	terminal.waitForSelection(t, 21)
-
-	copyAndExit(t, terminal, "\x13", "Answer List copied")
-
-	copied, err := os.ReadFile(capturePath)
-	if err != nil {
-		t.Fatalf("read clipboard capture: %v", err)
-	}
-	if string(copied) != "20. recommended" {
-		t.Fatalf("copied Answer List = %q, want %q", copied, "20. recommended")
 	}
 }
 
@@ -2026,9 +2076,9 @@ func TestCopyFailureIsActionableAndLeavesWorksheetUnchanged(t *testing.T) {
 	workingDir := t.TempDir()
 	installCopyAnswerListFixture(t, workingDir)
 	statePath := worksheetDatabasePath(workingDir, "untitled")
-	before, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatalf("read Worksheet before failed copy: %v", err)
+	before := runCLI(t, workingDir, environmentOverrides{}, "result", "--answers")
+	if before.err != nil {
+		t.Fatalf("read Worksheet before failed copy: %#v", before)
 	}
 	fixtureDir := t.TempDir()
 	for _, executable := range []string{"wl-copy", "xclip", "xsel"} {
@@ -2049,16 +2099,15 @@ func TestCopyFailureIsActionableAndLeavesWorksheetUnchanged(t *testing.T) {
 	if !strings.Contains(screen, "check clipboard tools or OSC 52 support") {
 		t.Fatalf("failed-copy status is not actionable:\n%s", screen)
 	}
+	terminal.waitForSelection(t, 998)
+	after := runCLI(t, workingDir, environmentOverrides{}, "result", "--answers")
+	if after.err != nil || after.stderr != "" || after.stdout != before.stdout {
+		t.Fatalf("failed copy changed Answer List\nbefore: %#v\nafter: %#v", before, after)
+	}
+	assertUndoRestoresAnswer(t, terminal, 1000, "")
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
-
-	after, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatalf("read Worksheet after failed copy: %v", err)
-	}
-	if !bytes.Equal(after, before) {
-		t.Fatalf("failed copy changed Worksheet state\nbefore: %s\nafter: %s", before, after)
-	}
+	assertPublicAnswers(t, statePath, map[int]string{998: "alpha"})
 }
 
 func installCopyAnswerListFixture(t *testing.T, workingDir string) {

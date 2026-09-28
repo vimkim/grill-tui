@@ -72,8 +72,9 @@ type worksheetModel struct {
 }
 
 type externalEditorFinishedMsg struct {
-	answer string
-	err    error
+	answer    string
+	unchanged bool
+	err       error
 }
 
 type resetExpiredMsg struct {
@@ -117,6 +118,10 @@ func (model worksheetModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if finished, ok := message.(externalEditorFinishedMsg); ok {
 		if finished.err != nil {
 			model.status = fmt.Sprintf("External editor failed; Answer Slot unchanged: %v", finished.err)
+			return model, nil
+		}
+		if finished.unchanged {
+			model.status = "External editor unchanged; Answer Slot unchanged"
 			return model, nil
 		}
 		return model.commitAnswer(finished.answer, "Custom Answer committed from external editor"), nil
@@ -550,7 +555,7 @@ func (model worksheetModel) openExternalEditor() (worksheetModel, tea.Cmd) {
 		if readErr != nil {
 			return externalEditorFinishedMsg{err: fmt.Errorf("read saved draft: %w", readErr)}
 		}
-		return externalEditorFinishedMsg{answer: string(contents)}
+		return externalEditorFinishedMsg{answer: string(contents), unchanged: string(contents) == answer}
 	})
 }
 

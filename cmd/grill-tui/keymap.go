@@ -96,7 +96,7 @@ var actionDefinitions = []actionDefinition{
 	{action: actionExternal, defaultBindings: []string{"E"}},
 	{action: actionClear, defaultBindings: []string{"backspace", "delete"}},
 	{action: actionUndo, defaultBindings: []string{"u"}},
-	{action: actionCopy, defaultBindings: []string{"s", "ctrl+s"}, required: true},
+	{action: actionCopy, defaultBindings: []string{"s", "ctrl+s", "C", "Y"}, required: true},
 	{action: actionReset, defaultBindings: []string{"ctrl+r"}},
 	{action: actionHelp, defaultBindings: []string{"?"}},
 	{action: actionQuit, defaultBindings: []string{"q", "ctrl+q", "ctrl+c"}, required: true},
@@ -408,7 +408,7 @@ Prompt quit: %s
 
 func (configured keymap) compactHelp() string {
 	if configured.isDefault() {
-		return "Help: ↑/↓ j/k move • ←/→ rebase • gg/G jump • Space clear+next • r/y/n 1-5 a-e A/B x answer • i/E edit • O/o insert D delete • Backspace/Delete clear • u undo • s/Ctrl-S copy • Ctrl-R reset • ? help • q quit"
+		return "Help: ↑/↓ j/k move • ←/→ rebase • gg/G jump • Space clear+next • r/y/n 1-5 a-e A/B x answer • i/E edit • O/o insert D delete • Backspace/Delete clear • u undo • s/C/Y copy • Ctrl-R reset • ? help • q quit"
 	}
 	return fmt.Sprintf("Help: %s move • %s/%s rebase • %s/%s jump • %s clear+next • %s/%s/%s %s answer • %s/%s edit • %s/%s insert %s delete • %s clear • %s undo • %s copy • %s reset • %s help • %s quit",
 		configured.movementCompact(), configured.labels(actionRebaseDown), configured.labels(actionRebaseUp), configured.labels(actionJumpFirst), configured.labels(actionJumpLast), configured.labels(actionClearAndNext),
