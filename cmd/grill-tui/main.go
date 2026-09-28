@@ -10,7 +10,6 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -55,11 +54,8 @@ func run(args []string) error {
 		size:     defaultTerminalSize,
 		useColor: useColor,
 		keymap:   effectiveKeymap,
-		editor:   textarea.New(),
+		editor:   newAnswerEditor(useColor),
 	}
-	initialModel.editor.ShowLineNumbers = false
-	initialModel.editor.Prompt = ""
-	initialModel.editor.SetVirtualCursor(os.Getenv("TERM") == "dumb")
 	initialModel.configureEditor()
 	existing, recoveryStatus, err := loadWorksheet()
 	if err == nil {

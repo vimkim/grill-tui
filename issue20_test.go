@@ -65,10 +65,13 @@ func TestRemappedSequenceAndInsertFinishStayInTheirModes(t *testing.T) {
 	terminal.send(t, "z")
 	terminal.waitForSelection(t, 5)
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 5:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 5")
 	terminal.send(t, "hi")
 	terminal.send(t, "v")
-	screen := terminal.waitForSelection(t, 6)
+	screen := terminal.waitFor(t, "Custom Answer committed")
+	if !strings.Contains(screen, "> 5 │ hi") {
+		t.Fatalf("finish moved selection:\n%s", screen)
+	}
 	if answer := latestRenderedAnswer(t, screen, 5); answer != "hi" {
 		t.Fatalf("Insert Mode finish committed %q, want hi:\n%s", answer, screen)
 	}
@@ -81,12 +84,15 @@ func TestInsertModeCanFinishWithASequence(t *testing.T) {
 	writeConfigFixture(t, configHome, "[keymap.insert]\nfinish = [\"zz\"]\n")
 	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{values: map[string]string{"XDG_CONFIG_HOME": configHome}}, "5")
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 5:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 5")
 	terminal.send(t, "hi")
 	terminal.send(t, "z")
 	terminal.waitFor(t, "Pending input: z")
 	terminal.send(t, "z")
-	screen := terminal.waitForSelection(t, 6)
+	screen := terminal.waitFor(t, "Custom Answer committed")
+	if !strings.Contains(screen, "> 5 │ hi") {
+		t.Fatalf("finish moved selection:\n%s", screen)
+	}
 	if answer := latestRenderedAnswer(t, screen, 5); answer != "hi" {
 		t.Fatalf("Insert Mode sequence committed %q, want hi:\n%s", answer, screen)
 	}
@@ -255,7 +261,7 @@ func TestDefaultConfigurationIncludesSequenceTimingAndInsertFinish(t *testing.T)
 	if result.err != nil || result.stderr != "" {
 		t.Fatalf("config defaults = err %v, stderr %q", result.err, result.stderr)
 	}
-	for _, want := range []string{"[input]", "sequence_timeout_ms = 1000", `jump_first = ["gg"]`, "[keymap.insert]", `finish = ["enter"]`, "[keymap.prompt]", `submit = ["enter"]`} {
+	for _, want := range []string{"[input]", "sequence_timeout_ms = 1000", `jump_first = ["gg"]`, "[keymap.insert]", `commit = ["enter"]`, `finish = ["esc"]`, "[keymap.prompt]", `submit = ["enter"]`} {
 		if !strings.Contains(result.stdout, want) {
 			t.Fatalf("config defaults omits %q:\n%s", want, result.stdout)
 		}

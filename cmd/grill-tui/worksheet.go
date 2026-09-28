@@ -173,7 +173,9 @@ func (storedWorksheet worksheet) withDeletedSlot() (worksheet, bool) {
 }
 
 func (storedWorksheet worksheet) withCommittedAnswer(answer string) worksheet {
-	storedWorksheet.Undo = storedWorksheet.undoSnapshot()
+	if storedWorksheet.answer(storedWorksheet.Selected) != answer || (storedWorksheet.Selected == storedWorksheet.LastNumber && storedWorksheet.LastNumber < maximumAnswerSlotNumber) {
+		storedWorksheet.Undo = storedWorksheet.undoSnapshot()
+	}
 	storedWorksheet.Answers = cloneAnswers(storedWorksheet.Answers)
 	if answer == "" {
 		delete(storedWorksheet.Answers, storedWorksheet.Selected)
@@ -193,6 +195,9 @@ func (storedWorksheet worksheet) withCommittedAnswer(answer string) worksheet {
 }
 
 func (storedWorksheet worksheet) withFinishedAnswer(answer string) worksheet {
+	if storedWorksheet.answer(storedWorksheet.Selected) == answer {
+		return storedWorksheet
+	}
 	storedWorksheet.Undo = storedWorksheet.undoSnapshot()
 	storedWorksheet.Answers = cloneAnswers(storedWorksheet.Answers)
 	if answer == "" {

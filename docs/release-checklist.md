@@ -73,3 +73,18 @@ integration, schema migration, and packaging other than `go install` are not rel
 The throwaway interaction prototype on `prototype/worksheet-interaction` (`22db4db`) and its
 evaluation (`136e94a`) are design evidence only. Do not copy prototype code or its layout-switch
 controls into the release.
+
+## Multiline Insert Mode spot checks
+
+- [ ] Open a populated answer with `i`. Confirm a visible blinking insertion cursor, including
+      the reverse-video fallback or `TERM=dumb` marker, and repeat with `NO_COLOR=1`.
+- [ ] Move through Unicode with arrows, Home/End, word and document keys; delete in both
+      directions and use Ctrl-W without corrupting text.
+- [ ] Type a long paragraph, insert hard newlines with Ctrl-J and Alt-Enter, and paste several
+      paragraphs using bracketed paste. Confirm wrapping and vertical scrolling preserve text.
+- [ ] On an enhanced-keyboard terminal, try Ctrl-Enter and record whether it arrives distinctly.
+      Always verify Ctrl-J; legacy Ctrl-Enter distinction is not a release requirement.
+- [ ] Resize while editing at 80×24 and a smaller supported size. Confirm the selected slot,
+      editor cursor, and save/newline actions remain visible.
+- [ ] Finish with Esc, reopen, clear the draft and finish again, then undo. Confirm save-and-stay,
+      empty clear, and restoration of the complete prior answer. Enter must save-and-advance.

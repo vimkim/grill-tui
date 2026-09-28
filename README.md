@@ -78,9 +78,9 @@ long interview never runs out of room.
 | `1`-`5` | Answer with that number |
 | `a`-`e` | Answer with that letter, keeping the case you typed |
 | `x` | Answer `explain further` |
-| `i` | Write a custom answer inline |
+| `i` | Edit the selected answer in multiline Insert Mode |
 | `o` | Write a custom answer in your editor |
-| `Esc` | Clear the selected answer |
+| `Esc` | In Insert Mode, save and return to Normal Mode on the same slot |
 | `u` | Undo the last change |
 | `s` or `Ctrl-S` | Copy every answer to the clipboard |
 | `Ctrl-R` twice within two seconds | Reset the Worksheet |
@@ -110,8 +110,33 @@ names whichever one worked.
 
 ## Custom answers
 
-Press `i` to edit the selected Answer Slot on one line. `Enter` commits and advances; `Esc`
-cancels the draft without changing the answer.
+Press `i` to open the selected Answer Slot in the Bubbles v2 multiline textarea. `Enter`
+commits the draft and advances, extending the last slot when necessary. `Esc` commits and
+stays on the current slot. Finishing an empty draft clears the answer. One Normal Mode `u`
+restores the complete answer from before the edit; unchanged drafts preserve the previous undo.
+
+Use arrows for character and line movement, Home/End for line boundaries, Ctrl-Home/Ctrl-End
+for document boundaries, and Ctrl-Left/Ctrl-Right or Alt-B/Alt-F for word movement. Backspace
+and Delete erase before and after the cursor; Ctrl-W erases the previous word. Long lines
+soft-wrap without adding stored newlines, and the editor scrolls to keep the cursor visible.
+Bracketed paste inserts text literally, including hard newlines, without running Worksheet
+commands.
+
+Ctrl-Enter, Ctrl-J, and Alt-Enter insert a stored hard newline. **Ctrl-J is the fallback** when
+a terminal cannot distinguish Ctrl-Enter from Enter. The editor prefers a real blinking
+terminal cursor, uses Bubbles' reverse-video cursor when terminal capabilities are unknown,
+and uses a blinking `|` marker for `TERM=dumb`. `NO_COLOR` preserves these cursor cues.
+Text selection, search/replace, highlighting, and a separate Insert Mode undo history are
+outside this editor's scope.
+
+The maintained textarea currently supports at most 10,000 hard lines. Insert Mode refuses an
+oversized answer, paste, or newline before changing any text. Use `E` (the external editor)
+for larger answers; their complete saved content and normal undo remain intact. Paste through
+the terminal's bracketed-paste command rather than the textarea's clipboard shortcut.
+CRLF paste becomes one LF per hard newline;
+the textarea expands tabs to four spaces and removes other control characters. An untouched
+seeded answer retains its original bytes, including CRLF and tabs; an edited draft uses the
+textarea's normalized text.
 
 These Insert Mode actions can be remapped separately from Normal Mode. A sequence prefix such
 as the first `g` in `gg` appears in the status line, expires after one second by default,
@@ -174,12 +199,14 @@ prefixes of one another. To adjust the sequence window:
 sequence_timeout_ms = 1000 # 100–5000
 
 [keymap.insert]
-finish = ["enter", "ctrl+q"]
+commit = ["enter"] # save and advance
+finish = ["esc", "ctrl+q"] # save and stay
+newline = ["ctrl+enter", "ctrl+j", "alt+enter"]
 ```
 
 Help always shows the effective bindings, including actions intentionally set to `[]`.
 `quit` may omit `ctrl+c`, but it cannot be empty. `copy` must retain at least one route
-other than `ctrl+s`, since some terminals intercept that control key. Insert Mode `finish`
+other than `ctrl+s`, since some terminals intercept that control key. Insert Mode `commit` and `finish`
 and prompt `submit` and `quit` must also retain at least one binding each.
 
 ## V1 platform boundary

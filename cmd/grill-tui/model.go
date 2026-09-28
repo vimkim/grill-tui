@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"github.com/mattn/go-runewidth"
 )
@@ -17,7 +16,6 @@ import (
 const (
 	gridAnswerWidth    = 40
 	worksheetFixedRows = 8
-	inlineFixedRows    = 10
 	gridFirstRow       = 5
 	mouseWheelStep     = 3
 	headingStyle       = "1;36"
@@ -59,7 +57,7 @@ type worksheetModel struct {
 	worksheet     worksheet
 	mode          interactionMode
 	startInput    string
-	editor        textarea.Model
+	editor        answerEditor
 	status        string
 	size          terminalSize
 	helpOpen      bool
@@ -125,6 +123,7 @@ func (model worksheetModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if size, ok := message.(tea.WindowSizeMsg); ok {
 		model.size = terminalSize{width: size.Width, height: size.Height}
+		model.configureEditor()
 		if model.mode != startingNumberMode && model.mode != resumeNumberMode && !model.terminalTooSmall() {
 			model = model.ensureSelectionVisible(model.mode, model.status)
 		}
@@ -132,7 +131,7 @@ func (model worksheetModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if paste, ok := message.(tea.PasteMsg); ok {
 		if model.mode == inlineAnswerMode && !model.terminalTooSmall() {
-			model.editor, _ = model.editor.Update(paste)
+			return model.updateEditor(paste)
 		}
 		return model, nil
 	}
@@ -143,9 +142,7 @@ func (model worksheetModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return model.handleKey(key)
 	}
 	if model.mode == inlineAnswerMode {
-		var command tea.Cmd
-		model.editor, command = model.editor.Update(message)
-		return model, command
+		return model.updateEditor(message)
 	}
 	return model, nil
 }
@@ -281,12 +278,16 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 	case actionCopy:
 		return model, copyAnswerList(model.worksheet)
 	case actionInline:
-		model.mode = inlineAnswerMode
-		model.editor.SetValue(model.worksheet.answer(model.worksheet.Selected))
-		model.editor.MoveToEnd()
 		model.configureEditor()
+		command, err := model.editor.open(model.worksheet.answer(model.worksheet.Selected))
+		if err != nil {
+			model.status = fmt.Sprintf("%v (%s)", err, model.keymap.labels(actionExternal))
+			return model, nil
+		}
+		model.mode = inlineAnswerMode
 		model.status = "Editing Custom Answer in Insert Mode"
-		return model, model.editor.Focus()
+		model = model.ensureSelectionVisible(model.mode, model.status)
+		return model, command
 	case actionExternal:
 		return model.openExternalEditor()
 	case actionClearAndNext:
@@ -380,24 +381,31 @@ func (model worksheetModel) handleInlineStep(key tea.KeyPressMsg) (worksheetMode
 	}
 	if hasAction {
 		switch action {
-		case actionCommitNext:
-			model.editor.Blur()
-			model.mode = normalMode
-			return model.commitAnswer(model.editor.Value(), "Custom Answer committed"), nil
-		case actionFinish:
-			model.editor.Blur()
-			model.mode = normalMode
-			return model.finishAnswer(model.editor.Value(), "Custom Answer committed"), nil
+		case actionCommitNext, actionFinish:
+			return model.commitEditor(action), nil
+		case actionBackspace:
+			command := model.editor.backspace()
+			return model, command
 		case actionInsertNewline:
-			model.editor.InsertString("\n")
-			return model, nil
+			command, err := model.editor.insert("\n")
+			if err != nil {
+				model.status = err.Error()
+			}
+			return model, command
 		}
 	}
 	if keyStep(key) == " " {
-		model.editor.InsertString(" ")
-		return model, nil
+		command, _ := model.editor.insert(" ")
+		return model, command
 	}
-	model.editor, command = model.editor.Update(key)
+	return model.updateEditor(key)
+}
+
+func (model worksheetModel) updateEditor(message tea.Msg) (worksheetModel, tea.Cmd) {
+	command, err := model.editor.update(message)
+	if err != nil {
+		model.status = err.Error()
+	}
 	return model, command
 }
 
@@ -600,9 +608,23 @@ func (model worksheetModel) commitAnswer(answer, successStatus string) worksheet
 	return model.persistWorksheet(candidate, successStatus, revealSelectedSlot)
 }
 
-func (model worksheetModel) finishAnswer(answer, successStatus string) worksheetModel {
-	candidate := model.worksheet.withFinishedAnswer(answer)
-	return model.persistWorksheet(candidate, successStatus, revealSelectedSlot)
+func (model worksheetModel) commitEditor(action keyAction) worksheetModel {
+	answer := model.editor.draft()
+	candidate := model.worksheet
+	if action == actionCommitNext {
+		candidate = model.worksheet.withCommittedAnswer(answer)
+	} else {
+		candidate = model.worksheet.withFinishedAnswer(answer)
+	}
+	committing := model
+	committing.mode = normalMode
+	saved, ok := committing.tryPersistWorksheet(candidate, "Custom Answer committed", revealSelectedSlot)
+	if !ok {
+		model.status = saved.status
+		return model
+	}
+	saved.editor.finish()
+	return saved
 }
 
 func (model worksheetModel) moveSelection(change int) worksheetModel {
@@ -615,17 +637,22 @@ func (model worksheetModel) moveSelection(change int) worksheetModel {
 }
 
 func (model worksheetModel) persistWorksheet(candidate worksheet, successStatus string, viewport viewportPolicy) worksheetModel {
+	updated, _ := model.tryPersistWorksheet(candidate, successStatus, viewport)
+	return updated
+}
+
+func (model worksheetModel) tryPersistWorksheet(candidate worksheet, successStatus string, viewport viewportPolicy) (worksheetModel, bool) {
 	if viewport == revealSelectedSlot {
 		candidate.revealSelectionWithin(model.visibleAnswerSlotsFor(candidate, model.mode, successStatus))
 	}
 	if err := saveWorksheet(candidate); err != nil {
 		model.status = fmt.Sprintf("Could not save Worksheet: %v", err)
 		model.worksheet.revealSelectionWithin(model.visibleAnswerSlotsFor(model.worksheet, model.mode, model.status))
-		return model
+		return model, false
 	}
 	model.worksheet = candidate
 	model.status = successStatus
-	return model
+	return model, true
 }
 
 func (model worksheetModel) ensureSelectionVisible(mode interactionMode, status string) worksheetModel {
@@ -650,7 +677,7 @@ func (model worksheetModel) View() tea.View {
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeCellMotion
 	if model.mode == inlineAnswerMode && !model.terminalTooSmall() {
-		if cursor := model.editor.Cursor(); cursor != nil {
+		if cursor := model.editor.cursor(); cursor != nil {
 			cursor.Position.Y += model.editorTopRow()
 			view.Cursor = cursor
 		}
@@ -711,35 +738,35 @@ func (model worksheetModel) worksheetView() string {
 		}
 	}
 	selected := model.worksheet.Selected
-	preview := selectedPreview(model.worksheet)
-	fmt.Fprintf(&view, "\nSelected Answer %d (full):\n%s\n", selected, runewidth.Wrap(preview, model.size.width))
 	if model.mode == inlineAnswerMode {
-		fmt.Fprintf(&view, "\nInsert Mode — Answer Slot %d\n%s\n", selected, model.editor.View())
-		if len(model.pendingKeys) != 0 || model.status == "Sequence expired" || model.status == "Sequence cancelled" {
-			fmt.Fprintf(&view, "Status: %s\n", model.statusText())
-		}
-		fmt.Fprintf(&view, "Help: %s commit+next • %s finish • %s hard newline\n", model.keymap.labels(actionCommitNext), model.keymap.labels(actionFinish), model.keymap.labels(actionInsertNewline))
-		return strings.TrimSuffix(view.String(), "\n")
+		fmt.Fprintf(&view, "\nInsert Mode — Answer Slot %d\n%s\n", selected, model.editor.view())
+		fmt.Fprintf(&view, "Status: %s\n", runewidth.Truncate(model.statusText(), max(1, model.size.width-8), "…"))
+		view.WriteString(runewidth.Wrap(model.insertHelp(), model.size.width))
+		return view.String()
 	}
+	preview := model.selectedPreview(model.worksheet)
+	fmt.Fprintf(&view, "\nSelected Answer %d (full):\n%s\n", selected, runewidth.Wrap(preview, model.size.width))
 	status := displayedStatus(model.statusText())
 	fmt.Fprintf(&view, "\n%s\n", model.styled(statusStyle, runewidth.Wrap("Status: "+status, model.size.width)))
 	view.WriteString(runewidth.Wrap(model.keymap.compactHelp(), model.size.width) + "\n")
 	return strings.TrimSuffix(view.String(), "\n")
 }
 
+func (model worksheetModel) insertHelp() string {
+	return fmt.Sprintf("Help: %s commit+next • %s save+stay • %s newline (Ctrl-J fallback)", model.keymap.labels(actionCommitNext), model.keymap.labels(actionFinish), model.keymap.labels(actionInsertNewline))
+}
+
+func (model worksheetModel) editorHeight() int {
+	return max(1, min(6, model.size.height-9-wrappedLineCount(model.insertHelp(), model.size.width)))
+}
+
 func (model *worksheetModel) configureEditor() {
-	model.editor.SetWidth(model.size.width)
-	model.editor.SetHeight(6)
+	model.editor.resize(model.size.width, model.editorHeight())
 }
 
 func (model worksheetModel) editorTopRow() int {
-	content := model.worksheetView()
-	marker := fmt.Sprintf("Insert Mode — Answer Slot %d\n", model.worksheet.Selected)
-	prefix, _, found := strings.Cut(content, marker)
-	if !found {
-		return 0
-	}
-	return strings.Count(prefix, "\n") + 1
+	visible := min(model.visibleAnswerSlots(), model.worksheet.LastNumber-model.worksheet.Viewport+1)
+	return gridFirstRow + visible + 2
 }
 
 func (model worksheetModel) helpView() string {
@@ -755,21 +782,30 @@ func (model worksheetModel) terminalTooSmall() bool {
 	return model.size.width < minimumTerminalSize.width || model.size.height < minimumTerminalSize.height
 }
 
+func (model worksheetModel) selectedPreview(storedWorksheet worksheet) string {
+	answer := storedWorksheet.answer(storedWorksheet.Selected)
+	if notice := model.editor.notice(answer, model.keymap.labels(actionExternal)); notice != "" {
+		return notice
+	}
+	return selectedPreview(storedWorksheet)
+}
+
 func (model worksheetModel) visibleAnswerSlots() int {
 	return model.visibleAnswerSlotsFor(model.worksheet, model.mode, model.status)
 }
 
 func (model worksheetModel) visibleAnswerSlotsFor(storedWorksheet worksheet, mode interactionMode, status string) int {
-	previewRows := wrappedLineCount(selectedPreview(storedWorksheet), model.size.width)
-	overhead := inlineFixedRows + previewRows
-	if mode != inlineAnswerMode {
-		if len(model.pendingKeys) != 0 {
-			status = model.statusText()
-		}
-		statusRows := wrappedLineCount("Status: "+displayedStatus(status), model.size.width)
-		helpRows := wrappedLineCount(model.keymap.compactHelp(), model.size.width)
-		overhead = worksheetFixedRows + previewRows + statusRows + helpRows
+	if mode == inlineAnswerMode {
+		overhead := 8 + model.editorHeight() + wrappedLineCount(model.insertHelp(), model.size.width)
+		return max(1, min(visibleAnswerSlotCount, model.size.height-overhead))
 	}
+	previewRows := wrappedLineCount(model.selectedPreview(storedWorksheet), model.size.width)
+	if len(model.pendingKeys) != 0 {
+		status = model.statusText()
+	}
+	statusRows := wrappedLineCount("Status: "+displayedStatus(status), model.size.width)
+	helpRows := wrappedLineCount(model.keymap.compactHelp(), model.size.width)
+	overhead := worksheetFixedRows + previewRows + statusRows + helpRows
 	return max(1, min(visibleAnswerSlotCount, model.size.height-overhead))
 }
 

@@ -366,10 +366,10 @@ func (binding keyBinding) display() string {
 		return "Shift-Tab"
 	}
 	if strings.HasPrefix(binding.name, "ctrl+") {
-		return "Ctrl-" + strings.ToUpper(strings.TrimPrefix(binding.name, "ctrl+"))
+		return "Ctrl-" + strings.ReplaceAll(strings.ToUpper(strings.TrimPrefix(binding.name, "ctrl+")), "ENTER", "Enter")
 	}
 	if strings.HasPrefix(binding.name, "alt+") {
-		return "Alt-" + strings.TrimPrefix(binding.name, "alt+")
+		return "Alt-" + strings.ReplaceAll(strings.TrimPrefix(binding.name, "alt+"), "enter", "Enter")
 	}
 	if len(binding.name) > 1 && binding.name[0] == 'f' {
 		return strings.ToUpper(binding.name)
@@ -386,7 +386,7 @@ Choices: %s
 Explain: %s; Prompt submit: %s
 Custom: %s inline; %s external editor
 Slots: %s/%s insert; %s delete
-Insert Mode: %s commit+next; %s finish; %s hard newline
+Insert Mode: %s commit+next; %s save+stay; %s hard newline (Ctrl-J fallback)
 Erase: %s Insert; %s prompt
 Correct: %s clear; %s undo
 Mouse: click/wheel; Copy: %s

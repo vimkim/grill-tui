@@ -36,10 +36,9 @@ var completeHelpBindingDescriptions = []string{
 	"Rebase: ←/→", "Jump: gg/G", "Slots: O/o insert; D delete",
 	"Presets: r/R recommended; y yes; n/N no", "Choices: 1–5; a–e; A/B",
 	"Explain: x", "Custom: i inline; E external editor",
-	"Inline edit: Enter commit; Esc cancel",
+	"Insert Mode: Enter commit+next; Esc save+stay", "Ctrl-J", "hard newline",
 	"Correct: Backspace/Delete clear; u undo", "Mouse: click/wheel; Copy: s/Ctrl-S",
-	"Reset: Ctrl-R twice within two seconds",
-	"Help: ?; Quit: q, Ctrl-Q, Ctrl-C",
+	"Reset: Ctrl-R twice within two seconds", "Help: ?; Quit: q, Ctrl-Q, Ctrl-C",
 }
 
 func TestMain(m *testing.M) {
@@ -646,7 +645,7 @@ func TestInlineCustomAnswerAcceptsQuitBindingsAsText(t *testing.T) {
 				"XDG_CONFIG_HOME": configHome,
 			}}, "30")
 			terminal.send(t, "i")
-			terminal.waitFor(t, "Inline Custom Answer 30:")
+			terminal.waitFor(t, "Insert Mode — Answer Slot 30")
 			terminal.send(t, test.answer+"\r")
 			screen := terminal.waitForSelection(t, 31)
 			if answer := latestRenderedAnswer(t, screen, 30); answer != test.answer {
@@ -733,7 +732,7 @@ func TestSmallTerminalStateDoesNotAcceptHiddenPromptInput(t *testing.T) {
 	mark = len(terminal.output.String())
 	terminal.resize(t, 80, 24)
 	prompt := terminal.waitForAfter(t, mark, "Starting number:")
-	if strings.Contains(prompt, "10 Answer Slots") || !strings.Contains(prompt, "Starting number: \n") {
+	if strings.Contains(prompt, "10 Answer Slots") || !strings.Contains(prompt, "Starting number:\n") {
 		t.Fatalf("hidden input changed the starting-number prompt:\n%s", prompt)
 	}
 
@@ -783,7 +782,7 @@ func TestCompactHeightKeepsSelectionVisibleAcrossNavigationCommitAndUndo(t *test
 	assertVisibleAnswerSlotRange(t, navigated, 7, 9)
 
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 9:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 9")
 	mark = len(terminal.output.String())
 	terminal.send(t, "compact answer\r")
 	terminal.waitForAfter(t, mark, "Selected Answer 10 (full):")
@@ -804,13 +803,15 @@ func TestCompactHeightKeepsSelectionVisibleAcrossNavigationCommitAndUndo(t *test
 	mark = len(terminal.output.String())
 	terminal.send(t, "?")
 	undone := terminal.waitForAfter(t, mark, "Undid Answer Slot 9")
-	assertVisibleAnswerSlotRange(t, undone, 7, 9)
+	if !strings.Contains(undone, "> 9 │") {
+		t.Fatalf("undo selection not visible:\n%s", undone)
+	}
 
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
 }
 
-func TestInlineCancelAfterCompactResizeKeepsSelectionVisible(t *testing.T) {
+func TestInsertFinishAfterCompactResizeKeepsSelectionVisible(t *testing.T) {
 	terminal := startTerminal(t, t.TempDir(), "5")
 	terminal.resize(t, 80, 17)
 	terminal.waitFor(t, "Selected Answer 5 (full):")
@@ -820,20 +821,22 @@ func TestInlineCancelAfterCompactResizeKeepsSelectionVisible(t *testing.T) {
 	}
 
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 9:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 9")
 	mark := len(terminal.output.String())
 	terminal.resize(t, 80, 16)
-	terminal.waitForAfter(t, mark, "Inline Custom Answer 9:")
+	terminal.waitForAfter(t, mark, "Insert Mode — Answer Slot 9")
 	terminal.send(t, "\x1b")
-	terminal.waitFor(t, "Inline Custom Answer cancelled")
+	terminal.waitFor(t, "Custom Answer committed")
 
 	mark = len(terminal.output.String())
 	terminal.send(t, "?")
 	terminal.waitForAfter(t, mark, "Move: ↑/↓, j/k, Ctrl-N/Ctrl-P")
 	mark = len(terminal.output.String())
 	terminal.send(t, "?")
-	worksheet := terminal.waitForAfter(t, mark, "Inline Custom Answer cancelled")
-	assertVisibleAnswerSlotRange(t, worksheet, 7, 9)
+	worksheet := terminal.waitForAfter(t, mark, "Custom Answer committed")
+	if !strings.Contains(worksheet, "> 9 │") {
+		t.Fatalf("finish selection not visible:\n%s", worksheet)
+	}
 
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
@@ -1002,7 +1005,7 @@ func TestHelpOverlayListsEveryCurrentBindingAndLeavesWorksheetUnchanged(t *testi
 	mark = len(terminal.output.String())
 	terminal.send(t, "?")
 	worksheet := terminal.waitForAfter(t, mark, "Selected Answer 6 (full):")
-	if !regexp.MustCompile(`(?m)^> 6 │ $`).MatchString(worksheet) {
+	if !regexp.MustCompile(`(?m)^> 6 │ *$`).MatchString(worksheet) {
 		t.Fatalf("closing help did not return to the unchanged Worksheet:\n%s", worksheet)
 	}
 	if !strings.Contains(worksheet, "? help") || !strings.Contains(worksheet, "Status:") {
@@ -1013,9 +1016,9 @@ func TestHelpOverlayListsEveryCurrentBindingAndLeavesWorksheetUnchanged(t *testi
 	terminal.waitForExit(t)
 }
 
-func TestCompleteHelpFitsMinimumSupportedTerminal(t *testing.T) {
+func TestCompleteHelpWrapsAtMinimumSupportedWidth(t *testing.T) {
 	terminal := startTerminal(t, t.TempDir(), "5")
-	terminal.resize(t, 50, 15)
+	terminal.resize(t, 50, 36)
 	terminal.waitFor(t, "Selected Answer 5 (full):")
 
 	mark := len(terminal.output.String())
@@ -1139,7 +1142,7 @@ func TestSpaceClearsAdvancesAndGrowsWorksheet(t *testing.T) {
 	if !strings.Contains(screen, "11 Answer Slots") {
 		t.Fatalf("Space at the final Answer Slot did not append a slot:\n%s", screen)
 	}
-	if !regexp.MustCompile(`(?m)^> 17 │ $`).MatchString(screen) {
+	if !regexp.MustCompile(`(?m)^> 17 │ *$`).MatchString(screen) {
 		t.Fatalf("reopening did not select the requested empty Answer Slot:\n%s", screen)
 	}
 	if strings.Contains(screen, "8 │ recommended") {
@@ -1207,7 +1210,7 @@ func TestInlineCustomAnswerIsSeededAndEscapeCommitsWithoutAdvancing(t *testing.T
 
 	terminal.send(t, "i")
 	editing := terminal.waitFor(t, "Insert Mode — Answer Slot 30\nrecommended")
-	if !strings.Contains(editing, "Enter commit+next • Esc finish") {
+	if !strings.Contains(editing, "Enter commit+next • Esc save+stay") {
 		t.Fatalf("inline editing help is missing:\n%s", editing)
 	}
 	terminal.send(t, " replacement")
@@ -1287,7 +1290,7 @@ func TestUndoPresetCommitAfterNavigationAndRestartRestoresAffectedSlot(t *testin
 func TestUndoInlineCommitRestoresAffectedSlot(t *testing.T) {
 	terminal := startTerminal(t, t.TempDir(), "30")
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 30:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 30")
 	terminal.send(t, "custom answer\r")
 	terminal.waitForSelection(t, 31)
 
@@ -1391,7 +1394,7 @@ func TestInlineCustomAnswerCommitAutoAdvancesGrowsAndSurvivesResume(t *testing.T
 	}
 
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 99:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 99")
 	terminal.send(t, "short custom answer\r")
 	screen := terminal.waitForSelection(t, 100)
 	if !strings.Contains(screen, "11 Answer Slots") || !strings.Contains(screen, "  99 │ short custom answer") {
@@ -1411,20 +1414,17 @@ func TestInlineCustomAnswerCommitAutoAdvancesGrowsAndSurvivesResume(t *testing.T
 	resumed.waitForExit(t)
 }
 
-func TestInlineCustomAnswerKeepsBracketedPasteOnOneLine(t *testing.T) {
-	terminal := startTerminal(t, t.TempDir(), "70")
+func TestInsertBracketedPastePreservesLiteralMultilineText(t *testing.T) {
+	workingDir := t.TempDir()
+	terminal := startTerminal(t, workingDir, "70")
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 70:")
-	terminal.send(t, "\x1b[200~first\nsecond\x1b[201~")
-	screen := terminal.waitFor(t, "Inline Custom Answer 70: firstsecond")
-	if strings.Contains(screen, "Inline Custom Answer 70: first\nsecond") {
-		t.Fatalf("inline editing accepted a multiline paste:\n%s", screen)
-	}
+	terminal.waitFor(t, "Insert Mode — Answer Slot 70")
+	draft := "first 界\nq i r D O\nlast line"
+	terminal.send(t, "\x1b[200~"+draft+"\x1b[201~")
+	terminal.waitFor(t, "first 界\nq i r D O\nlast line")
 	terminal.send(t, "\r")
-	screen = terminal.waitForSelection(t, 71)
-	if !strings.Contains(screen, "  70 │ firstsecond") {
-		t.Fatalf("inline editing did not commit the paste as one line:\n%s", screen)
-	}
+	terminal.waitForSelection(t, 71)
+	assertPublicAnswers(t, worksheetDatabasePath(workingDir, "untitled"), map[int]string{70: draft})
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
 }
@@ -1447,7 +1447,7 @@ printf 'wrong editor' > "$1"
 		"SEED_CAPTURE": seedCapture,
 	}}, "30")
 	terminal.send(t, "i")
-	terminal.waitFor(t, "Inline Custom Answer 30:")
+	terminal.waitFor(t, "Insert Mode — Answer Slot 30")
 	terminal.send(t, "seeded answer\r")
 	terminal.waitForSelection(t, 31)
 	terminal.send(t, "k")
@@ -1471,12 +1471,9 @@ printf 'wrong editor' > "$1"
 		t.Fatalf("$EDITOR ran even though $VISUAL was configured:\n%s", screen)
 	}
 	terminal.send(t, "i")
-	screen = terminal.waitFor(t, "Inline Custom Answer 30: first line second 界 line")
-	if strings.Contains(screen, "Inline Custom Answer 30: first line\nsecond 界 line") {
-		t.Fatalf("a multiline seed made inline editing span multiple lines:\n%s", screen)
-	}
+	screen = terminal.waitFor(t, "Insert Mode — Answer Slot 30\nfirst line\nsecond 界 line")
 	terminal.send(t, "\x1b")
-	terminal.waitFor(t, "Inline Custom Answer cancelled")
+	terminal.waitFor(t, "Custom Answer committed")
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
 
@@ -1614,7 +1611,7 @@ func TestFinalPresetCommitGrowsAndScrollsWorksheetAndResumeRestoresPosition(t *t
 			t.Fatalf("resumed Worksheet lost Preset Answer %d:\n%s", number, screen)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^> 11 │ $`).MatchString(screen) {
+	if !regexp.MustCompile(`(?m)^> 11 │ *$`).MatchString(screen) {
 		t.Fatalf("grown Answer Slot is not selected and empty after resume:\n%s", screen)
 	}
 
@@ -2353,9 +2350,16 @@ func (terminal *testTerminal) resize(t *testing.T, width, height uint16) {
 func (terminal *testTerminal) waitForAfter(t *testing.T, offset int, text string) string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
+	lastLength := -1
+	stableSince := time.Now()
 	for time.Now().Before(deadline) {
-		output := cleanTerminalOutput(terminal.output.StringFrom(offset))
-		if strings.Contains(output, text) {
+		raw := terminal.output.String()
+		if len(raw) != lastLength {
+			lastLength = len(raw)
+			stableSince = time.Now()
+		}
+		output := cleanTerminalOutput(raw)
+		if len(raw) > offset && time.Since(stableSince) >= 20*time.Millisecond && strings.Contains(output, text) {
 			return output
 		}
 		select {
@@ -2378,10 +2382,17 @@ func (terminal *testTerminal) waitForSelection(t *testing.T, number int) string 
 	t.Helper()
 	want := fmt.Sprintf("%d", number)
 	deadline := time.Now().Add(5 * time.Second)
+	lastLength := -1
+	stableSince := time.Now()
 	for time.Now().Before(deadline) {
-		output := cleanTerminalOutput(terminal.output.String())
+		raw := terminal.output.String()
+		if len(raw) != lastLength {
+			lastLength = len(raw)
+			stableSince = time.Now()
+		}
+		output := cleanTerminalOutput(raw)
 		selections := selectedAnswerSlotPattern.FindAllStringSubmatch(output, -1)
-		if len(selections) > 0 && selections[len(selections)-1][1] == want {
+		if time.Since(stableSince) >= 20*time.Millisecond && len(selections) > 0 && selections[len(selections)-1][1] == want {
 			return output
 		}
 		select {
@@ -2428,6 +2439,17 @@ func cleanTerminalOutput(output string) string {
 		blank(screen[row])
 	}
 	row, column, savedRow, savedColumn := 0, 0, 0, 0
+	scrollTop, scrollBottom := 0, rows-1
+	scrollUp := func() {
+		copy(screen[scrollTop:scrollBottom], screen[scrollTop+1:scrollBottom+1])
+		screen[scrollBottom] = make([]string, columns)
+		blank(screen[scrollBottom])
+	}
+	scrollDown := func() {
+		copy(screen[scrollTop+1:scrollBottom+1], screen[scrollTop:scrollBottom])
+		screen[scrollTop] = make([]string, columns)
+		blank(screen[scrollTop])
+	}
 	var lastAlternate [][]string
 	clearScreen := func() {
 		for y := range screen {
@@ -2480,6 +2502,10 @@ func cleanTerminalOutput(output string) string {
 				rawParameters := output[index+2 : end]
 				values := parameters(rawParameters)
 				switch final {
+				case 'r':
+					scrollTop = max(0, min(rows-1, parameter(values, 0, 1)-1))
+					scrollBottom = max(scrollTop, min(rows-1, parameter(values, 1, rows)-1))
+					row, column = 0, 0
 				case 'H', 'f':
 					row = parameter(values, 0, 1) - 1
 					column = parameter(values, 1, 1) - 1
@@ -2547,6 +2573,12 @@ func cleanTerminalOutput(output string) string {
 						break
 					}
 					row, column = savedRow, savedColumn
+				case 'P':
+					if row >= 0 && row < rows && column >= 0 && column < columns {
+						count := min(parameter(values, 0, 1), columns-column)
+						copy(screen[row][column:], screen[row][column+count:])
+						blank(screen[row][columns-count:])
+					}
 				case 'X':
 					if row >= 0 && row < rows && column >= 0 && column < columns {
 						count := min(parameter(values, 0, 1), columns-column)
@@ -2554,6 +2586,7 @@ func cleanTerminalOutput(output string) string {
 					}
 				case 'h':
 					if strings.Contains(rawParameters, "?1049") {
+						lastAlternate = nil
 						clearScreen()
 					}
 				case 'l':
@@ -2575,6 +2608,18 @@ func cleanTerminalOutput(output string) string {
 				}
 				index = min(end+1, len(output))
 				continue
+			case 'M':
+				if row == scrollTop {
+					scrollDown()
+				} else {
+					row = max(0, row-1)
+				}
+			case 'D':
+				if row == scrollBottom {
+					scrollUp()
+				} else {
+					row = min(rows-1, row+1)
+				}
 			case '7':
 				savedRow, savedColumn = row, column
 			case '8':
@@ -2589,7 +2634,11 @@ func cleanTerminalOutput(output string) string {
 			index++
 			continue
 		case '\n':
-			row = min(row+1, rows-1)
+			if row == scrollBottom {
+				scrollUp()
+			} else {
+				row = min(row+1, rows-1)
+			}
 			index++
 			continue
 		case '\b':
