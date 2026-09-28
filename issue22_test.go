@@ -55,7 +55,7 @@ func TestInsertEditorFitsAndReflowsAfterResize(t *testing.T) {
 func assertInsertPanelFits(t *testing.T, screen string, width, height int) {
 	t.Helper()
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
-	if len(lines) > height || !strings.Contains(screen, "Help:") || !strings.Contains(screen, "> 30 │") {
+	if len(lines) > height || !strings.Contains(screen, "Actions:") || !strings.Contains(screen, "> 30 │") {
 		t.Fatalf("Insert Mode does not fit %dx%d with selection and actions: %d rows\n%s", width, height, len(lines), screen)
 	}
 	for _, line := range lines {
@@ -333,8 +333,8 @@ func TestInsertNewlineScrollsImmediatelyWithoutAnotherCharacter(t *testing.T) {
 	terminal := startTerminal(t, t.TempDir(), "30")
 	terminal.send(t, "i")
 	terminal.waitFor(t, "Insert Mode — Answer Slot 30")
-	terminal.send(t, "\x1b[200~one\ntwo\nthree\nfour\nfive\nsix\x1b[201~")
-	terminal.waitFor(t, "six")
+	terminal.send(t, "\x1b[200~one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\x1b[201~")
+	terminal.waitFor(t, "ten")
 	terminal.send(t, "\x0a")
 	deadline := time.Now().Add(time.Second)
 	screen := ""

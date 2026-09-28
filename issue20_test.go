@@ -117,7 +117,7 @@ func TestCompleteHelpShowsAllNewModeBindings(t *testing.T) {
 	writeConfigFixture(t, configHome, "[keymap]\njump_first = [\"zz\"]\n[keymap.insert]\nbackspace = []\n[keymap.prompt]\nerase = [\"ctrl+h\"]\n")
 	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{values: map[string]string{"XDG_CONFIG_HOME": configHome}}, "5")
 	terminal.send(t, "?")
-	help := terminal.waitFor(t, "Complete Help")
+	help := collectCompleteHelp(t, terminal, 0)
 	for _, want := range []string{"Jump: zz/G", "Erase: (unbound) Insert; Ctrl-H prompt"} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("Complete Help omits %q:\n%s", want, help)
@@ -129,7 +129,7 @@ func TestCompleteHelpShowsAllNewModeBindings(t *testing.T) {
 
 func TestPendingSequenceIsVisibleWhileHelpIsOpen(t *testing.T) {
 	configHome := t.TempDir()
-	writeConfigFixture(t, configHome, "[input]\nsequence_timeout_ms = 100\n")
+	writeConfigFixture(t, configHome, "[input]\nsequence_timeout_ms = 100\n[keymap.help_view]\nfirst = [\"gg\"]\n")
 	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{values: map[string]string{"XDG_CONFIG_HOME": configHome}}, "5")
 	terminal.send(t, "?")
 	terminal.waitFor(t, "Complete Help")

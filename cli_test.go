@@ -393,7 +393,7 @@ func TestConfiguredBindingsDriveActionsAndEffectiveHelp(t *testing.T) {
 
 	mark := len(terminal.output.String())
 	terminal.send(t, "?")
-	help := terminal.waitForAfter(t, mark, "Complete Help")
+	help := collectCompleteHelp(t, terminal, mark)
 	if !strings.Contains(help, "Move down: z/v; up: ↑/k/Ctrl-P") {
 		t.Fatalf("complete help does not reflect the effective movement bindings:\n%s", help)
 	}
@@ -614,7 +614,7 @@ func TestRemappedResetBindingControlsConfirmationAndHelp(t *testing.T) {
 	}
 	mark := len(terminal.output.String())
 	terminal.send(t, "?")
-	help := terminal.waitForAfter(t, mark, "Complete Help")
+	help := collectCompleteHelp(t, terminal, mark)
 	if !strings.Contains(help, "Reset: z twice within two seconds") || strings.Contains(help, "Reset: Ctrl-R") {
 		t.Fatalf("complete help does not reflect the effective reset binding:\n%s", help)
 	}
@@ -842,7 +842,7 @@ func TestInsertFinishAfterCompactResizeKeepsSelectionVisible(t *testing.T) {
 	terminal.waitForExit(t)
 }
 
-func TestCompactHeightBudgetsRowsForMultilinePreviewAndWrappedHelp(t *testing.T) {
+func TestCompactHeightKeepsBoundedPreviewAndActions(t *testing.T) {
 	editor := writeEditorFixture(t, filepath.Join(t.TempDir(), "multiline-editor"), `#!/bin/sh
 printf 'first line\nsecond line\nthird line' > "$1"
 `)
@@ -858,13 +858,15 @@ printf 'first line\nsecond line\nthird line' > "$1"
 	mark := len(terminal.output.String())
 	terminal.resize(t, 50, 16)
 	compact := terminal.waitForAfter(t, mark, "Selected Answer 5 (full):")
-	assertVisibleAnswerSlotRange(t, compact, 5, 5)
-	for _, line := range []string{"first line", "second line", "third line"} {
+	assertVisibleAnswerSlotRange(t, compact, 5, 7)
+	for _, line := range []string{"first line", "second line"} {
 		if !strings.Contains(compact, line) {
 			t.Fatalf("compact layout lost preview line %q:\n%s", line, compact)
 		}
 	}
 
+	terminal.send(t, "\x1b[6~")
+	terminal.waitFor(t, "third line")
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
 }
@@ -953,13 +955,13 @@ printf 'first line\nsecond line\nthird line' > "$1"
 	mark = len(terminal.output.String())
 	terminal.send(t, "?")
 	worksheet := terminal.waitForAfter(t, mark, "Selected Answer 8 (full):")
-	assertVisibleAnswerSlotRange(t, worksheet, 6, 8)
+	assertVisibleAnswerSlotRange(t, worksheet, 5, 9)
 
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
 }
 
-func TestMouseWheelScrollsWorksheetWithoutChangingSelection(t *testing.T) {
+func TestMouseWheelKeepsSelectedSlotVisible(t *testing.T) {
 	terminal := startTerminal(t, t.TempDir(), "5")
 	for selected := 6; selected <= 15; selected++ {
 		terminal.send(t, "r")
@@ -969,12 +971,15 @@ func TestMouseWheelScrollsWorksheetWithoutChangingSelection(t *testing.T) {
 	mark := len(terminal.output.String())
 	terminal.send(t, sgrMousePress(10, 10, 64))
 	scrolledUp := terminal.waitForAfter(t, mark, "Worksheet scrolled")
-	assertVisibleAnswerSlotRange(t, scrolledUp, 5, 14)
+	assertVisibleAnswerSlotRange(t, scrolledUp, 5, 15)
+	if !strings.Contains(scrolledUp, "> 12 │") {
+		t.Fatal("wheel did not reveal moved selection")
+	}
 
 	mark = len(terminal.output.String())
 	terminal.send(t, sgrMousePress(10, 10, 65))
 	scrolledDown := terminal.waitForAfter(t, mark, "> 15 │")
-	assertVisibleAnswerSlotRange(t, scrolledDown, 6, 15)
+	assertVisibleAnswerSlotRange(t, scrolledDown, 5, 15)
 
 	terminal.send(t, "k")
 	terminal.waitForSelection(t, 14)
@@ -990,9 +995,9 @@ func TestHelpOverlayListsEveryCurrentBindingAndLeavesWorksheetUnchanged(t *testi
 
 	mark := len(terminal.output.String())
 	terminal.send(t, "?")
-	help := terminal.waitForAfter(t, mark, "Complete Help")
+	help := collectCompleteHelp(t, terminal, mark)
 	for _, text := range completeHelpBindingDescriptions {
-		if !strings.Contains(help, text) {
+		if !strings.Contains(strings.ReplaceAll(help, "\n", ""), text) {
 			t.Fatalf("complete help does not contain %q:\n%s", text, help)
 		}
 	}
@@ -1023,14 +1028,14 @@ func TestCompleteHelpWrapsAtMinimumSupportedWidth(t *testing.T) {
 
 	mark := len(terminal.output.String())
 	terminal.send(t, "?")
-	help := terminal.waitForAfter(t, mark, "Help: ?; Quit: q, Ctrl-Q, Ctrl-C")
+	help := collectCompleteHelp(t, terminal, mark)
 	for _, line := range strings.Split(help, "\n") {
 		if width := runewidth.StringWidth(line); width > 50 {
 			t.Fatalf("minimum-size help rendered a %d-cell line %q:\n%s", width, line, help)
 		}
 	}
 	for _, text := range completeHelpBindingDescriptions {
-		if !strings.Contains(help, text) {
+		if !strings.Contains(strings.ReplaceAll(help, "\n", ""), text) {
 			t.Fatalf("minimum-size help does not contain %q:\n%s", text, help)
 		}
 	}
@@ -1210,7 +1215,7 @@ func TestInlineCustomAnswerIsSeededAndEscapeCommitsWithoutAdvancing(t *testing.T
 
 	terminal.send(t, "i")
 	editing := terminal.waitFor(t, "Insert Mode — Answer Slot 30\nrecommended")
-	if !strings.Contains(editing, "Enter commit+next • Esc save+stay") {
+	if !strings.Contains(editing, "Enter commit+next · Esc save+stay") {
 		t.Fatalf("inline editing help is missing:\n%s", editing)
 	}
 	terminal.send(t, " replacement")
@@ -1672,7 +1677,7 @@ func TestFinalPresetCommitGrowsAndScrollsWorksheetAndResumeRestoresPosition(t *t
 	resumedAtEnd := startTerminal(t, workingDir, "11")
 	resumedAtEnd.waitForSelection(t, 11)
 	screen := resumedAtEnd.waitFor(t, "Selected Answer 11 (full):")
-	assertVisibleAnswerSlotRange(t, screen, 2, 11)
+	assertVisibleAnswerSlotRange(t, screen, 1, 11)
 	for number := 2; number <= 10; number++ {
 		if !strings.Contains(screen, fmt.Sprintf("  %d │ recommended", number)) {
 			t.Fatalf("resumed Worksheet lost Preset Answer %d:\n%s", number, screen)
@@ -1692,7 +1697,7 @@ func TestFinalPresetCommitGrowsAndScrollsWorksheetAndResumeRestoresPosition(t *t
 	resumedAtStart := startTerminal(t, workingDir, "1")
 	resumedAtStart.waitForSelection(t, 1)
 	screen = resumedAtStart.waitFor(t, "Selected Answer 1 (full):")
-	assertVisibleAnswerSlotRange(t, screen, 1, 10)
+	assertVisibleAnswerSlotRange(t, screen, 1, 11)
 	for number := 1; number <= 10; number++ {
 		if !strings.Contains(screen, fmt.Sprintf("%d │ recommended", number)) {
 			t.Fatalf("resumed Worksheet lost Preset Answer %d:\n%s", number, screen)
@@ -1711,7 +1716,7 @@ func TestFinalPresetCommitGrowsAndScrollsWorksheetAndResumeRestoresPosition(t *t
 	if !strings.Contains(screen, "11 Answer Slots") {
 		t.Fatalf("navigation grew the Worksheet instead of preserving 11 slots:\n%s", screen)
 	}
-	assertVisibleAnswerSlotRange(t, screen, 2, 11)
+	assertVisibleAnswerSlotRange(t, screen, 1, 11)
 	resumedAfterNavigation.send(t, "q")
 	resumedAfterNavigation.waitForExit(t)
 }
@@ -1747,7 +1752,7 @@ func assertUndoRestoresAnswer(t *testing.T, terminal *testTerminal, number int, 
 	}
 }
 
-func TestLongAnswerIsTruncatedInGridAndShownInFullPreview(t *testing.T) {
+func TestLongAnswerUsesLedgerWidthAndFullPreview(t *testing.T) {
 	workingDir := t.TempDir()
 	longAnswer := "wide " + strings.Repeat("界", 30)
 	installWorksheetFixture(t, workingDir, filepath.Join("testdata", "long-answer-worksheet.json"))
@@ -1762,11 +1767,11 @@ func TestLongAnswerIsTruncatedInGridAndShownInFullPreview(t *testing.T) {
 	if len(match) != 2 {
 		t.Fatalf("selected Answer Slot is missing from grid:\n%s", screen)
 	}
-	if match[1] == longAnswer || !strings.HasSuffix(match[1], "…") {
-		t.Fatalf("grid answer = %q, want a truncated value ending in an ellipsis", match[1])
+	if match[1] != longAnswer {
+		t.Fatalf("readable ledger shortened fitting answer: %q", match[1])
 	}
-	if width := runewidth.StringWidth(match[1]); width > 40 {
-		t.Fatalf("grid answer display width = %d, want at most 40: %q", width, match[1])
+	if width := runewidth.StringWidth(match[1]); width > 93 {
+		t.Fatalf("grid answer display width = %d, want at most 93: %q", width, match[1])
 	}
 	preview := "Selected Answer 20 (full):\n" + longAnswer
 	if !strings.Contains(screen, preview) {
@@ -2469,8 +2474,8 @@ func (terminal *testTerminal) waitForExit(t *testing.T) {
 
 var ansiSequence = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[()][0-2A-Z])`)
 var sgrColorPattern = regexp.MustCompile(`\x1b\[(?:3[0-7]|38;)[0-9;]*m`)
-var answerSlotLinePattern = regexp.MustCompile(`(?m)^[ >] ([0-9]+) │`)
-var selectedAnswerSlotPattern = regexp.MustCompile(`(?m)^> ([0-9]+) │`)
+var answerSlotLinePattern = regexp.MustCompile(`(?m)^ *[ >] ([0-9]+) │`)
+var selectedAnswerSlotPattern = regexp.MustCompile(`(?m)^ *> ([0-9]+) │`)
 
 func cleanTerminalOutput(output string) string {
 	if !strings.Contains(output, "\x1b[") {
@@ -2551,6 +2556,14 @@ func cleanTerminalOutput(output string) string {
 				rawParameters := output[index+2 : end]
 				values := parameters(rawParameters)
 				switch final {
+				case 'S':
+					for count := 0; count < min(parameter(values, 0, 1), scrollBottom-scrollTop+1); count++ {
+						scrollUp()
+					}
+				case 'T':
+					for count := 0; count < min(parameter(values, 0, 1), scrollBottom-scrollTop+1); count++ {
+						scrollDown()
+					}
 				case 'r':
 					scrollTop = max(0, min(rows-1, parameter(values, 0, 1)-1))
 					scrollBottom = max(scrollTop, min(rows-1, parameter(values, 1, rows)-1))
@@ -2688,6 +2701,10 @@ func cleanTerminalOutput(output string) string {
 			} else {
 				row = min(row+1, rows-1)
 			}
+			index++
+			continue
+		case '\t':
+			column = min(columns-1, (column/8+1)*8)
 			index++
 			continue
 		case '\b':

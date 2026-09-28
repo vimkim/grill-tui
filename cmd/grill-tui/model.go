@@ -10,18 +10,16 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 )
 
 const (
-	gridAnswerWidth    = 40
-	worksheetFixedRows = 8
-	gridFirstRow       = 5
-	mouseWheelStep     = 3
-	headingStyle       = "1;36"
-	selectedStyle      = "1;33"
-	statusStyle        = "36"
-	warningStyle       = "1;31"
+	mouseWheelStep = 3
+	headingStyle   = "1;36"
+	selectedStyle  = "1;33"
+	statusStyle    = "36"
+	warningStyle   = "1;31"
 )
 
 type terminalSize struct {
@@ -44,13 +42,7 @@ const (
 	resumeNumberMode
 	inlineAnswerMode
 	promptBindingsMode
-)
-
-type viewportPolicy uint8
-
-const (
-	revealSelectedSlot viewportPolicy = iota
-	preserveViewport
+	helpBindingsMode
 )
 
 type worksheetModel struct {
@@ -60,6 +52,8 @@ type worksheetModel struct {
 	editor        answerEditor
 	status        string
 	size          terminalSize
+	helpOffset    int
+	previewOffset int
 	helpOpen      bool
 	useColor      bool
 	resetArmed    bool
@@ -130,12 +124,12 @@ func (model worksheetModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		model.size = terminalSize{width: size.Width, height: size.Height}
 		model.configureEditor()
 		if model.mode != startingNumberMode && model.mode != resumeNumberMode && !model.terminalTooSmall() {
-			model = model.ensureSelectionVisible(model.mode, model.status)
+			model.worksheet.revealSelectionWithin(model.visibleAnswerSlots())
 		}
 		return model, nil
 	}
 	if paste, ok := message.(tea.PasteMsg); ok {
-		if model.mode == inlineAnswerMode && !model.terminalTooSmall() {
+		if model.mode == inlineAnswerMode {
 			return model.updateEditor(paste)
 		}
 		return model, nil
@@ -184,11 +178,11 @@ func (model worksheetModel) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 		return model.updateResumeNumber(key, action), nil
 	}
 	if model.mode == inlineAnswerMode {
-		if model.terminalTooSmall() {
-			return model, nil
-		}
 		updated, command := model.handleInlineStep(key)
 		return updated, command
+	}
+	if model.helpOpen {
+		return model.handleHelpStep(keyStep(key))
 	}
 	updated, command := model.handleNormalStep(keyStep(key))
 	return updated, command
@@ -199,6 +193,36 @@ func keyStep(key tea.KeyPressMsg) string {
 		return " "
 	}
 	return key.String()
+}
+
+func (model worksheetModel) handleHelpStep(step string) (worksheetModel, tea.Cmd) {
+	model, action, ok, waiting, command := model.resolveSequence(helpBindingsMode, step)
+	if waiting {
+		return model, command
+	}
+	if !ok {
+		return model, nil
+	}
+	switch action {
+	case actionHelpClose:
+		model.helpOpen = false
+	case actionHelpQuit:
+		return model, tea.Quit
+	case actionHelpDown:
+		model.helpOffset++
+	case actionHelpUp:
+		model.helpOffset--
+	case actionHelpPageDown:
+		model.helpOffset += max(1, model.size.height-3)
+	case actionHelpPageUp:
+		model.helpOffset -= max(1, model.size.height-3)
+	case actionHelpFirst:
+		model.helpOffset = 0
+	case actionHelpLast:
+		model.helpOffset = len(model.helpLines())
+	}
+	model.clampHelpOffset()
+	return model, nil
 }
 
 func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.Cmd) {
@@ -227,14 +251,9 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 	if action == actionQuit {
 		return model, tea.Quit
 	}
-	if model.helpOpen {
-		if action == actionHelp {
-			model.helpOpen = false
-		}
-		return model, nil
-	}
 	if action == actionHelp {
 		model.helpOpen = true
+		model.helpOffset = 0
 		return model, nil
 	}
 	if action == actionReset {
@@ -263,6 +282,13 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		})
 	}
 	switch action {
+	case actionPreviewDown, actionPreviewUp:
+		delta := model.layout().panelRows
+		if action == actionPreviewUp {
+			delta = -delta
+		}
+		model.previewOffset = max(0, min(model.previewOffset+delta, max(0, len(model.previewLines())-model.layout().panelRows)))
+		return model, nil
 	case actionClear:
 		selected := model.worksheet.Selected
 		if model.worksheet.answer(selected) == "" {
@@ -271,7 +297,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		}
 		candidate := model.worksheet.withClearedAnswer()
 		status := fmt.Sprintf("Answer Slot %d cleared", selected)
-		return model.persistWorksheet(candidate, status, revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, status), nil
 	case actionUndo:
 		if model.worksheet.Undo == nil {
 			model.status = "Nothing to undo"
@@ -279,11 +305,11 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		}
 		candidate, number := model.worksheet.withUndo()
 		status := fmt.Sprintf("Undid Answer Slot %d", number)
-		return model.persistWorksheet(candidate, status, revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, status), nil
 	case actionCopy:
 		return model, copyAnswerList(model.worksheet)
 	case actionInline:
-		model.configureEditor()
+		model.editor.resize(model.layoutFor(inlineAnswerMode).width, model.layoutFor(inlineAnswerMode).panelRows)
 		command, err := model.editor.open(model.worksheet.answer(model.worksheet.Selected))
 		if err != nil {
 			model.status = fmt.Sprintf("%v (%s)", err, model.keymap.labels(actionExternal))
@@ -291,7 +317,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		}
 		model.mode = inlineAnswerMode
 		model.status = "Editing Custom Answer in Insert Mode"
-		model = model.ensureSelectionVisible(model.mode, model.status)
+		model = model.ensureSelectionVisible()
 		return model, command
 	case actionExternal:
 		return model.openExternalEditor()
@@ -303,7 +329,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 			return model, nil
 		}
 		status := fmt.Sprintf("Answer Slot %d cleared and advanced", selected)
-		return model.persistWorksheet(candidate, status, revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, status), nil
 	case actionMoveDown:
 		return model.moveSelection(1), nil
 	case actionMoveUp:
@@ -314,14 +340,14 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 			model.status = "Worksheet cannot rebase below 1"
 			return model, nil
 		}
-		return model.persistWorksheet(candidate, "Worksheet numbers rebased by -1", revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, "Worksheet numbers rebased by -1"), nil
 	case actionRebaseUp:
 		candidate, ok := model.worksheet.withRebasedNumbers(1)
 		if !ok {
 			model.status = "Worksheet cannot rebase beyond the supported integer range"
 			return model, nil
 		}
-		return model.persistWorksheet(candidate, "Worksheet numbers rebased by +1", revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, "Worksheet numbers rebased by +1"), nil
 	case actionInsertAbove:
 		selected := model.worksheet.Selected
 		candidate, ok := model.worksheet.withInsertedSlot(selected)
@@ -329,7 +355,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 			model.status = "Worksheet cannot insert beyond the supported integer range"
 			return model, nil
 		}
-		return model.persistWorksheet(candidate, fmt.Sprintf("Inserted blank Answer Slot above %d", selected), revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, fmt.Sprintf("Inserted blank Answer Slot above %d", selected)), nil
 	case actionInsertBelow:
 		selected := model.worksheet.Selected
 		candidate, ok := model.worksheet.withInsertedSlot(selected + 1)
@@ -337,7 +363,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 			model.status = "Worksheet cannot insert beyond the supported integer range"
 			return model, nil
 		}
-		return model.persistWorksheet(candidate, fmt.Sprintf("Inserted blank Answer Slot below %d", selected), revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, fmt.Sprintf("Inserted blank Answer Slot below %d", selected)), nil
 	case actionDeleteSlot:
 		selected := model.worksheet.Selected
 		candidate, ok := model.worksheet.withDeletedSlot()
@@ -346,14 +372,14 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 			return model, nil
 		}
 		status := fmt.Sprintf("Deleted Answer Slot %d; range is now %d-%d", selected, candidate.FirstNumber, candidate.LastNumber)
-		return model.persistWorksheet(candidate, status, revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, status), nil
 	case actionJumpFirst:
 		if model.worksheet.Selected == model.worksheet.FirstNumber {
 			return model, nil
 		}
 		candidate := model.worksheet
 		candidate.Selected = candidate.FirstNumber
-		return model.persistWorksheet(candidate, "Selection moved", revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, "Selection moved"), nil
 	case actionJumpLast:
 		selected := model.worksheet.FirstNumber
 		if lastAnswered, ok := model.worksheet.lastAnsweredNumber(); ok {
@@ -364,7 +390,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		}
 		candidate := model.worksheet
 		candidate.Selected = selected
-		return model.persistWorksheet(candidate, "Selection moved", revealSelectedSlot), nil
+		return model.persistWorksheet(candidate, "Selection moved"), nil
 	}
 	if answer, ok := model.keymap.answerFor(action); ok {
 		status := "Preset Answer committed"
@@ -386,6 +412,12 @@ func (model worksheetModel) handleInlineStep(key tea.KeyPressMsg) (worksheetMode
 	}
 	if hasAction {
 		switch action {
+		case actionSaveQuit:
+			saved := model.commitEditor(actionFinish)
+			if saved.mode == normalMode {
+				return saved, tea.Quit
+			}
+			return saved, nil
 		case actionCommitNext, actionFinish:
 			return model.commitEditor(action), nil
 		case actionBackspace:
@@ -510,7 +542,7 @@ func (model worksheetModel) updateResumeNumber(key tea.KeyPressMsg, action keyAc
 		candidate := model.worksheet.expandAndSelect(start)
 		model.mode = normalMode
 		model.startInput = ""
-		return model.persistWorksheet(candidate, "Worksheet resumed", revealSelectedSlot)
+		return model.persistWorksheet(candidate, "Worksheet resumed")
 	}
 	return model.updateNumberInput(key, action)
 }
@@ -564,6 +596,24 @@ func (model worksheetModel) handleMouse(message tea.MouseMsg) worksheetModel {
 		return model
 	}
 	mouse := message.Mouse()
+	layout := model.layout()
+	if mouse.X < layout.left || mouse.X >= layout.left+layout.width {
+		return model
+	}
+	if mouse.Y >= layout.panelTop && mouse.Y < layout.panelTop+layout.panelRows {
+		change := 0
+		if mouse.Button == tea.MouseWheelUp {
+			change = -1
+		}
+		if mouse.Button == tea.MouseWheelDown {
+			change = 1
+		}
+		model.previewOffset = max(0, min(model.previewOffset+change, max(0, len(model.previewLines())-layout.panelRows)))
+		return model
+	}
+	if mouse.Y < layout.ledgerTop || mouse.Y >= layout.ledgerTop+layout.ledgerRows {
+		return model
+	}
 	switch mouse.Button {
 	case tea.MouseWheelUp:
 		return model.scrollViewport(-mouseWheelStep)
@@ -573,44 +623,34 @@ func (model worksheetModel) handleMouse(message tea.MouseMsg) worksheetModel {
 		if _, clicked := message.(tea.MouseClickMsg); !clicked {
 			return model
 		}
-		rowOffset := mouse.Y - gridFirstRow
+		rowOffset := mouse.Y - layout.ledgerTop
 		if rowOffset < 0 || rowOffset >= model.visibleAnswerSlots() || rowOffset > model.worksheet.LastNumber-model.worksheet.Viewport {
 			return model
 		}
 		number := model.worksheet.Viewport + rowOffset
 		candidate := model.worksheet
 		candidate.Selected = number
-		return model.persistWorksheet(candidate, "Answer Slot selected", revealSelectedSlot)
+		return model.persistWorksheet(candidate, "Answer Slot selected")
 	default:
 		return model
 	}
 }
 
 func (model worksheetModel) scrollViewport(change int) worksheetModel {
-	maximumViewport := max(model.worksheet.FirstNumber, model.worksheet.LastNumber-model.visibleAnswerSlots()+1)
-	viewport := model.worksheet.Viewport
-	if change < 0 {
-		if change < model.worksheet.FirstNumber-viewport {
-			viewport = model.worksheet.FirstNumber
-		} else {
-			viewport += change
-		}
-	} else if change > maximumViewport-viewport {
-		viewport = maximumViewport
-	} else {
-		viewport += change
-	}
-	if viewport == model.worksheet.Viewport {
+	change = max(model.worksheet.FirstNumber-model.worksheet.Selected, min(change, model.worksheet.LastNumber-model.worksheet.Selected))
+	if change == 0 {
 		return model
 	}
-	candidate := model.worksheet
-	candidate.Viewport = viewport
-	return model.persistWorksheet(candidate, "Worksheet scrolled", preserveViewport)
+	updated := model.moveSelection(change)
+	if updated.worksheet.Selected != model.worksheet.Selected {
+		updated.status = "Worksheet scrolled"
+	}
+	return updated
 }
 
 func (model worksheetModel) commitAnswer(answer, successStatus string) worksheetModel {
 	candidate := model.worksheet.withCommittedAnswer(answer)
-	return model.persistWorksheet(candidate, successStatus, revealSelectedSlot)
+	return model.persistWorksheet(candidate, successStatus)
 }
 
 func (model worksheetModel) commitEditor(action keyAction) worksheetModel {
@@ -623,7 +663,7 @@ func (model worksheetModel) commitEditor(action keyAction) worksheetModel {
 	}
 	committing := model
 	committing.mode = normalMode
-	saved, ok := committing.tryPersistWorksheet(candidate, "Custom Answer committed", revealSelectedSlot)
+	saved, ok := committing.tryPersistWorksheet(candidate, "Custom Answer committed")
 	if !ok {
 		model.status = saved.status
 		return model
@@ -638,35 +678,35 @@ func (model worksheetModel) moveSelection(change int) worksheetModel {
 		return model
 	}
 	const status = "Selection moved"
-	return model.persistWorksheet(candidate, status, revealSelectedSlot)
+	return model.persistWorksheet(candidate, status)
 }
 
-func (model worksheetModel) persistWorksheet(candidate worksheet, successStatus string, viewport viewportPolicy) worksheetModel {
-	updated, _ := model.tryPersistWorksheet(candidate, successStatus, viewport)
+func (model worksheetModel) persistWorksheet(candidate worksheet, successStatus string) worksheetModel {
+	updated, _ := model.tryPersistWorksheet(candidate, successStatus)
 	return updated
 }
 
-func (model worksheetModel) tryPersistWorksheet(candidate worksheet, successStatus string, viewport viewportPolicy) (worksheetModel, bool) {
-	if viewport == revealSelectedSlot {
-		candidate.revealSelectionWithin(model.visibleAnswerSlotsFor(candidate, model.mode, successStatus))
-	}
+func (model worksheetModel) tryPersistWorksheet(candidate worksheet, successStatus string) (worksheetModel, bool) {
+	candidate.revealSelectionWithin(model.visibleAnswerSlots())
 	if err := saveWorksheet(candidate); err != nil {
 		model.status = fmt.Sprintf("Could not save Worksheet: %v", err)
-		model.worksheet.revealSelectionWithin(model.visibleAnswerSlotsFor(model.worksheet, model.mode, model.status))
+		model.worksheet.revealSelectionWithin(model.visibleAnswerSlots())
 		return model, false
 	}
 	model.worksheet = candidate
+	model.previewOffset = 0
 	model.status = successStatus
 	return model, true
 }
 
-func (model worksheetModel) ensureSelectionVisible(mode interactionMode, status string) worksheetModel {
+func (model worksheetModel) ensureSelectionVisible() worksheetModel {
 	candidate := model.worksheet
-	candidate.revealSelectionWithin(model.visibleAnswerSlotsFor(candidate, mode, status))
+	candidate.revealSelectionWithin(model.visibleAnswerSlots())
 	if candidate.Viewport == model.worksheet.Viewport {
 		return model
 	}
-	return model.persistWorksheet(candidate, status, preserveViewport)
+	model.worksheet = candidate
+	return model
 }
 
 func (model worksheetModel) View() tea.View {
@@ -684,6 +724,7 @@ func (model worksheetModel) View() tea.View {
 	if model.mode == inlineAnswerMode && !model.terminalTooSmall() {
 		if cursor := model.editor.cursor(); cursor != nil {
 			cursor.Position.Y += model.editorTopRow()
+			cursor.Position.X += model.layout().left
 			view.Cursor = cursor
 		}
 	}
@@ -716,71 +757,123 @@ func (model worksheetModel) promptView() string {
 	return strings.TrimSuffix(view.String(), "\n")
 }
 
+func (model worksheetModel) layout() ledgerLayout { return model.layoutFor(model.mode) }
+func (model worksheetModel) layoutFor(mode interactionMode) ledgerLayout {
+	return calculateLedgerLayout(model.size, mode)
+}
+
 func (model worksheetModel) worksheetView() string {
 	if model.helpOpen {
 		return model.helpView()
 	}
-	var view strings.Builder
-	view.WriteString(model.styled(headingStyle, "Grill TUI — Worksheet") + "\n\n")
-	fmt.Fprintf(&view, "%d Answer Slots\n", model.worksheet.slotCount())
-	view.WriteString("   No. │ Answer\n")
-	view.WriteString("───────┼────────────────────────────────────────\n")
-	visibleCount := min(model.visibleAnswerSlots(), model.worksheet.LastNumber-model.worksheet.Viewport+1)
-	lastVisible := model.worksheet.Viewport + visibleCount - 1
-	answerWidth := model.gridAnswerDisplayWidth(lastVisible)
-	for number := model.worksheet.Viewport; number <= lastVisible; number++ {
+	layout := model.layout()
+	lines := make([]string, model.size.height)
+	lines[0] = model.styled(headingStyle, "Grill TUI — Worksheet · "+model.modeLabel())
+	lines[1] = "Worksheet Name: " + string(activeWorksheetStore.name)
+	countLabel := fmt.Sprintf(" · %d Answer Slots", model.worksheet.slotCount())
+	if runewidth.StringWidth(lines[1]+countLabel) <= layout.width {
+		lines[1] += countLabel
+	}
+	last := "none"
+	if number, ok := model.worksheet.lastAnsweredNumber(); ok {
+		last = strconv.Itoa(number)
+	}
+	lines[2] = fmt.Sprintf("Range: %d-%d · Answered: %d · Last Answered Number: %s", model.worksheet.FirstNumber, model.worksheet.LastNumber, len(model.worksheet.Answers), last)
+	// Narrow layouts retain the full Last Answered label on the available gap.
+	if runewidth.StringWidth(lines[2]) > layout.width {
+		lines[2] = fmt.Sprintf("Range: %d-%d · Answered: %d", model.worksheet.FirstNumber, model.worksheet.LastNumber, len(model.worksheet.Answers))
+		if runewidth.StringWidth(lines[2]) > layout.width {
+			lines[2] = fmt.Sprintf("Range: %d-%d", model.worksheet.FirstNumber, model.worksheet.LastNumber)
+			lines[3] = fmt.Sprintf("Answered: %d", len(model.worksheet.Answers))
+		}
+		lines[4] = "Last Answered Number: " + last
+	} else {
+		lines[4] = strings.Repeat("─", layout.width)
+	}
+	if lines[3] == "" {
+		lines[3] = "   No. │ Answer (blank = unanswered; > = selected)"
+	}
+	count := min(layout.ledgerRows, model.worksheet.LastNumber-model.worksheet.Viewport+1)
+	for offset := 0; offset < count; offset++ {
+		number := model.worksheet.Viewport + offset
 		marker := " "
 		if number == model.worksheet.Selected {
 			marker = ">"
 		}
-		line := fmt.Sprintf("%s %d │ %s", marker, number, truncateGridAnswer(model.worksheet.answer(number), answerWidth))
-		if number == model.worksheet.Selected {
+		line := fmt.Sprintf("%s %d │ %s", marker, number, truncateGridAnswer(model.worksheet.answer(number), model.gridAnswerDisplayWidth(model.worksheet.Viewport+count-1)))
+		if marker == ">" {
 			line = model.styled(selectedStyle, line)
 		}
-		view.WriteString(line + "\n")
-		if number == lastVisible {
-			break
-		}
+		lines[layout.ledgerTop+offset] = line
 	}
 	selected := model.worksheet.Selected
 	if model.mode == inlineAnswerMode {
-		fmt.Fprintf(&view, "\nInsert Mode — Answer Slot %d\n%s\n", selected, model.editor.view())
-		fmt.Fprintf(&view, "Status: %s\n", runewidth.Truncate(model.statusText(), max(1, model.size.width-8), "…"))
-		view.WriteString(runewidth.Wrap(model.insertHelp(), model.size.width))
-		return view.String()
+		lines[layout.panelTop-1] = fmt.Sprintf("Insert Mode — Answer Slot %d", selected)
+		copy(lines[layout.panelTop:layout.panelTop+layout.panelRows], strings.Split(model.editor.view(), "\n"))
+	} else {
+		lines[layout.panelTop-1] = fmt.Sprintf("Selected Answer %d (full):", selected)
+		preview := model.previewLines()
+		offset := min(model.previewOffset, max(0, len(preview)-layout.panelRows))
+		copy(lines[layout.panelTop:layout.panelTop+layout.panelRows], preview[offset:min(len(preview), offset+layout.panelRows)])
+		if len(preview) > layout.panelRows {
+			lines[layout.panelTop-1] += fmt.Sprintf(" lines %d-%d/%d", offset+1, min(len(preview), offset+layout.panelRows), len(preview))
+			lines[layout.panelTop+layout.panelRows] = model.keymap.labels(actionPreviewUp) + "/" + model.keymap.labels(actionPreviewDown) + " preview · panel wheel"
+		}
 	}
-	preview := model.selectedPreview(model.worksheet)
-	fmt.Fprintf(&view, "\nSelected Answer %d (full):\n%s\n", selected, runewidth.Wrap(preview, model.size.width))
-	status := displayedStatus(model.statusText())
-	fmt.Fprintf(&view, "\n%s\n", model.styled(statusStyle, runewidth.Wrap("Status: "+status, model.size.width)))
-	view.WriteString(runewidth.Wrap(model.keymap.compactHelp(), model.size.width) + "\n")
-	return strings.TrimSuffix(view.String(), "\n")
+	lines[layout.statusTop] = model.styled(statusStyle, "Status: "+displayedStatus(model.statusText()))
+	actions := model.keymap.compactHelp()
+	if model.mode == inlineAnswerMode {
+		actions = model.insertHelp()
+	}
+	copy(lines[layout.actionTop:], strings.Split(actions, "\n"))
+	return model.presentLines(lines, layout)
+}
+
+func (model worksheetModel) modeLabel() string {
+	if model.mode == inlineAnswerMode {
+		return "Insert Mode"
+	}
+	return "Normal Mode"
+}
+
+func (model worksheetModel) presentLines(lines []string, layout ledgerLayout) string {
+	for index, line := range lines {
+		lines[index] = strings.Repeat(" ", layout.left) + ansi.Truncate(line, layout.width, "…")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (model worksheetModel) previewLines() []string {
+	return strings.Split(runewidth.Wrap(model.selectedPreview(model.worksheet), model.layout().width), "\n")
 }
 
 func (model worksheetModel) insertHelp() string {
-	return fmt.Sprintf("Help: %s commit+next • %s save+stay • %s newline (Ctrl-J fallback)", model.keymap.labels(actionCommitNext), model.keymap.labels(actionFinish), model.keymap.labels(actionInsertNewline))
-}
-
-func (model worksheetModel) editorHeight() int {
-	return max(1, min(6, model.size.height-9-wrappedLineCount(model.insertHelp(), model.size.width)))
+	return fmt.Sprintf("Actions: %s commit+next · %s save+stay\n%s newline · %s save+quit", model.keymap.primaryLabel(actionCommitNext), model.keymap.primaryLabel(actionFinish), model.keymap.newlineLabel(), model.keymap.primaryLabel(actionSaveQuit))
 }
 
 func (model *worksheetModel) configureEditor() {
-	model.editor.resize(model.size.width, model.editorHeight())
+	layout := model.layout()
+	model.editor.resize(layout.width, layout.panelRows)
 }
+func (model worksheetModel) editorTopRow() int { return model.layout().panelTop }
 
-func (model worksheetModel) editorTopRow() int {
-	visible := min(model.visibleAnswerSlots(), model.worksheet.LastNumber-model.worksheet.Viewport+1)
-	return gridFirstRow + visible + 2
+func (model worksheetModel) helpLines() []string {
+	return strings.Split(runewidth.Wrap(strings.TrimSpace(model.keymap.completeHelp()), model.layout().width), "\n")[1:]
 }
-
+func (model *worksheetModel) clampHelpOffset() {
+	model.helpOffset = max(0, min(model.helpOffset, max(0, len(model.helpLines())-max(1, model.size.height-3))))
+}
 func (model worksheetModel) helpView() string {
-	help := model.keymap.completeHelp()
-	if len(model.pendingKeys) != 0 || model.status == "Sequence expired" || model.status == "Sequence cancelled" {
-		help += "\nStatus: " + model.statusText() + "\n"
-	}
-	help = runewidth.Wrap(strings.TrimSuffix(help, "\n"), model.size.width)
-	return strings.Replace(help, "Grill TUI — Complete Help", model.styled(headingStyle, "Grill TUI — Complete Help"), 1)
+	layout := model.layout()
+	lines := make([]string, model.size.height)
+	lines[0] = model.styled(headingStyle, "Grill TUI — Complete Help")
+	help := model.helpLines()
+	capacity := max(1, model.size.height-3)
+	offset := min(model.helpOffset, max(0, len(help)-capacity))
+	copy(lines[1:1+capacity], help[offset:min(len(help), offset+capacity)])
+	lines[model.size.height-2] = "Status: " + displayedStatus(model.statusText())
+	lines[model.size.height-1] = fmt.Sprintf("Help %d-%d/%d · %s next · %s close · %s quit", offset+1, min(len(help), offset+capacity), len(help), model.keymap.primaryLabel(actionHelpPageDown), model.keymap.primaryLabel(actionHelpClose), model.keymap.primaryLabel(actionHelpQuit))
+	return model.presentLines(lines, layout)
 }
 
 func (model worksheetModel) terminalTooSmall() bool {
@@ -795,24 +888,7 @@ func (model worksheetModel) selectedPreview(storedWorksheet worksheet) string {
 	return selectedPreview(storedWorksheet)
 }
 
-func (model worksheetModel) visibleAnswerSlots() int {
-	return model.visibleAnswerSlotsFor(model.worksheet, model.mode, model.status)
-}
-
-func (model worksheetModel) visibleAnswerSlotsFor(storedWorksheet worksheet, mode interactionMode, status string) int {
-	if mode == inlineAnswerMode {
-		overhead := 8 + model.editorHeight() + wrappedLineCount(model.insertHelp(), model.size.width)
-		return max(1, min(visibleAnswerSlotCount, model.size.height-overhead))
-	}
-	previewRows := wrappedLineCount(model.selectedPreview(storedWorksheet), model.size.width)
-	if len(model.pendingKeys) != 0 {
-		status = model.statusText()
-	}
-	statusRows := wrappedLineCount("Status: "+displayedStatus(status), model.size.width)
-	helpRows := wrappedLineCount(model.keymap.compactHelp(), model.size.width)
-	overhead := worksheetFixedRows + previewRows + statusRows + helpRows
-	return max(1, min(visibleAnswerSlotCount, model.size.height-overhead))
-}
+func (model worksheetModel) visibleAnswerSlots() int { return model.layout().ledgerRows }
 
 func (model worksheetModel) smallTerminalView() string {
 	if model.mode == startingNumberMode {
@@ -827,10 +903,27 @@ func (model worksheetModel) smallTerminalView() string {
 }
 
 func (model worksheetModel) renderSmallTerminalView(instruction, assurance string) string {
-	const heading = "Grill TUI — Terminal too small"
-	view := fmt.Sprintf("%s\n\n%d×%d available; at least %d×%d is required.\n%s\n\n%s",
-		heading, model.size.width, model.size.height, minimumTerminalSize.width, minimumTerminalSize.height, instruction, assurance)
-	return strings.Replace(view, heading, model.styled(warningStyle, heading), 1)
+	lines := []string{"Grill TUI — Terminal too small", fmt.Sprintf("%d×%d; minimum %d×%d", model.size.width, model.size.height, minimumTerminalSize.width, minimumTerminalSize.height)}
+	if model.mode == inlineAnswerMode {
+		lines = append(lines, fmt.Sprintf("Selected Answer Slot %d; draft retained", model.worksheet.Selected), "Status: "+displayedStatus(model.statusText()), model.keymap.primaryLabel(actionFinish)+" save+stay · "+model.keymap.primaryLabel(actionCommitNext)+" commit+next", model.keymap.labels(actionSaveQuit)+" save+quit", "Please resize; Worksheet data is safe.")
+	} else {
+		lines = append(lines, strings.Split(assurance, "\n")...)
+		quit := actionQuit
+		if model.mode == startingNumberMode || model.mode == resumeNumberMode {
+			quit = actionPromptQuit
+		}
+		if model.helpOpen {
+			quit = actionHelpQuit
+		}
+		lines = append(lines, model.keymap.primaryLabel(quit)+" quit", instruction, "Status: "+displayedStatus(model.statusText()))
+		if model.helpOpen {
+			lines = append(lines, model.keymap.primaryLabel(actionHelpClose)+" close help")
+		}
+	}
+	for index := range lines {
+		lines[index] = runewidth.Truncate(lines[index], max(1, model.size.width), "…")
+	}
+	return strings.Join(lines[:min(len(lines), max(1, model.size.height))], "\n")
 }
 
 func (model worksheetModel) styled(code, text string) string {
@@ -842,7 +935,7 @@ func (model worksheetModel) styled(code, text string) string {
 
 func (model worksheetModel) gridAnswerDisplayWidth(lastVisible int) int {
 	prefixWidth := runewidth.StringWidth(strconv.Itoa(lastVisible)) + 5
-	return max(1, min(gridAnswerWidth, model.size.width-prefixWidth))
+	return max(1, model.layout().width-prefixWidth)
 }
 
 func truncateGridAnswer(answer string, width int) string {
@@ -873,8 +966,4 @@ func (model worksheetModel) statusText() string {
 		return "Pending input: " + strings.Join(model.pendingKeys, "")
 	}
 	return model.status
-}
-
-func wrappedLineCount(text string, width int) int {
-	return strings.Count(runewidth.Wrap(text, width), "\n") + 1
 }

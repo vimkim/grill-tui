@@ -12,6 +12,17 @@ import (
 type keyAction string
 
 const (
+	actionPreviewDown   keyAction = "preview_down"
+	actionPreviewUp     keyAction = "preview_up"
+	actionHelpDown      keyAction = "help_down"
+	actionHelpUp        keyAction = "help_up"
+	actionHelpPageDown  keyAction = "help_page_down"
+	actionHelpPageUp    keyAction = "help_page_up"
+	actionHelpFirst     keyAction = "help_first"
+	actionHelpLast      keyAction = "help_last"
+	actionHelpClose     keyAction = "help_close"
+	actionHelpQuit      keyAction = "help_quit"
+	actionSaveQuit      keyAction = "save_quit"
 	actionMoveDown      keyAction = "move_down"
 	actionMoveUp        keyAction = "move_up"
 	actionRebaseDown    keyAction = "rebase_down"
@@ -66,6 +77,17 @@ type actionDefinition struct {
 }
 
 var actionDefinitions = []actionDefinition{
+	{action: actionPreviewDown, defaultBindings: []string{"pgdown"}},
+	{action: actionPreviewUp, defaultBindings: []string{"pgup"}},
+	{action: actionHelpDown, mode: helpBindingsMode, configName: "down", defaultBindings: []string{"down", "j"}},
+	{action: actionHelpUp, mode: helpBindingsMode, configName: "up", defaultBindings: []string{"up", "k"}},
+	{action: actionHelpPageDown, mode: helpBindingsMode, configName: "page_down", defaultBindings: []string{"pgdown", "space"}},
+	{action: actionHelpPageUp, mode: helpBindingsMode, configName: "page_up", defaultBindings: []string{"pgup"}},
+	{action: actionHelpFirst, mode: helpBindingsMode, configName: "first", defaultBindings: []string{"home"}},
+	{action: actionHelpLast, mode: helpBindingsMode, configName: "last", defaultBindings: []string{"end"}},
+	{action: actionHelpClose, mode: helpBindingsMode, configName: "close", defaultBindings: []string{"?", "esc"}, required: true},
+	{action: actionHelpQuit, mode: helpBindingsMode, configName: "quit", defaultBindings: []string{"q", "ctrl+q", "ctrl+c"}, required: true},
+	{action: actionSaveQuit, mode: inlineAnswerMode, defaultBindings: []string{"ctrl+q", "ctrl+c"}, required: true},
 	{action: actionMoveDown, defaultBindings: []string{"down", "j", "ctrl+n"}},
 	{action: actionMoveUp, defaultBindings: []string{"up", "k", "ctrl+p"}},
 	{action: actionRebaseDown, defaultBindings: []string{"left"}},
@@ -142,8 +164,8 @@ func buildKeymap(bindings map[keyAction][]string, timeoutMS int) (keymap, error)
 	}
 	configured := keymap{
 		bindings:        make(map[keyAction][]keyBinding, len(actionDefinitions)),
-		actions:         map[interactionMode]map[string]keyAction{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}},
-		prefixes:        map[interactionMode]map[string]bool{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}},
+		actions:         map[interactionMode]map[string]keyAction{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}, helpBindingsMode: {}},
+		prefixes:        map[interactionMode]map[string]bool{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}, helpBindingsMode: {}},
 		sequenceTimeout: time.Duration(timeoutMS) * time.Millisecond,
 	}
 	type assignedBinding struct {
@@ -360,6 +382,14 @@ func (binding keyBinding) display() string {
 		return "Backspace"
 	case "delete":
 		return "Delete"
+	case "pgup":
+		return "PgUp"
+	case "pgdown":
+		return "PgDn"
+	case "home":
+		return "Home"
+	case "end":
+		return "End"
 	case "tab":
 		return "Tab"
 	case "shift+tab":
@@ -379,59 +409,60 @@ func (binding keyBinding) display() string {
 
 func (configured keymap) completeHelp() string {
 	return fmt.Sprintf(`Grill TUI — Complete Help
+Navigation
 %s
 Jump: %s/%s; Rebase: %s/%s; Next: %s
+Preview: %s/%s or panel wheel; Help scroll: %s/%s; pages: %s/%s; first/last: %s/%s
+Answering
 Presets: %s recommended; %s yes; %s no
 Choices: %s
 Explain: %s; Prompt submit: %s
+Editing
 Custom: %s inline; %s external editor
-Slots: %s/%s insert; %s delete
 Insert Mode: %s commit+next; %s save+stay; %s hard newline (Ctrl-J fallback)
+Save+quit: %s
 Erase: %s Insert; %s prompt
 Correct: %s clear; %s undo
+Editor motion: arrows/Ctrl-B/F/N/P; Home/End/Ctrl-A/E
+Word motion: Alt/Ctrl-Left/Right, Alt-B/F; PgUp/PgDn
+Document: Ctrl-Home/End, Alt-</>; Delete/Ctrl-D delete character
+Erase word: Ctrl-W/Ctrl-Backspace/Alt-Backspace; Alt-D/Alt-Delete/Ctrl-Delete
+Erase line: Ctrl-U before, Ctrl-K after; Ctrl-T transpose
+Word case: Alt-C capitalize; Alt-L lowercase; Alt-U uppercase
+Bracketed paste inserts text; no separate Insert undo or selection
+Structure
+Slots: %s/%s insert; %s delete
+Output
 Mouse: click/wheel; Copy: %s
+Worksheet
 Reset: %s twice within two seconds
 Help: %s; Quit: %s
 Prompt quit: %s
+Help close: %s; Help quit: %s
 `,
 		configured.movementHelp(), configured.labels(actionJumpFirst), configured.labels(actionJumpLast), configured.labels(actionRebaseDown), configured.labels(actionRebaseUp), configured.labels(actionClearAndNext),
+		configured.labels(actionPreviewUp), configured.labels(actionPreviewDown), configured.labels(actionHelpUp), configured.labels(actionHelpDown), configured.labels(actionHelpPageUp), configured.labels(actionHelpPageDown), configured.labels(actionHelpFirst), configured.labels(actionHelpLast),
 		configured.labels(actionRecommended), configured.labels(actionYes), configured.labels(actionNo),
 		configured.choiceSummary(),
 		configured.labels(actionExplain), configured.labels(actionPromptSubmit),
 		configured.labels(actionInline), configured.labels(actionExternal),
-		configured.labels(actionInsertAbove), configured.labels(actionInsertBelow), configured.labels(actionDeleteSlot),
-		configured.labels(actionCommitNext), configured.labels(actionFinish), configured.labels(actionInsertNewline),
+		configured.labels(actionCommitNext), configured.labels(actionFinish), configured.labels(actionInsertNewline), configured.labels(actionSaveQuit),
 		configured.labels(actionBackspace), configured.labels(actionPromptErase),
-		configured.labels(actionClear), configured.labels(actionUndo), configured.labels(actionCopy), configured.labels(actionReset), configured.labels(actionHelp), configured.labelsWithSeparator(actionQuit, ", "),
-		configured.labels(actionPromptQuit))
+		configured.labels(actionClear), configured.labels(actionUndo),
+		configured.labels(actionInsertAbove), configured.labels(actionInsertBelow), configured.labels(actionDeleteSlot), configured.labels(actionCopy), configured.labels(actionReset), configured.labels(actionHelp), configured.labelsWithSeparator(actionQuit, ", "),
+		configured.labels(actionPromptQuit), configured.labels(actionHelpClose), configured.labels(actionHelpQuit))
+}
+
+func (configured keymap) primaryLabel(action keyAction) string {
+	bindings := configured.bindings[action]
+	if len(bindings) == 0 {
+		return "(unbound)"
+	}
+	return bindings[0].display()
 }
 
 func (configured keymap) compactHelp() string {
-	if configured.isDefault() {
-		return "Help: ↑/↓ j/k move • ←/→ rebase • gg/G jump • Space clear+next • r/y/n 1-5 a-e A/B x answer • i/E edit • O/o insert D delete • Backspace/Delete clear • u undo • s/C/Y copy • Ctrl-R reset • ? help • q quit"
-	}
-	return fmt.Sprintf("Help: %s move • %s/%s rebase • %s/%s jump • %s clear+next • %s/%s/%s %s answer • %s/%s edit • %s/%s insert %s delete • %s clear • %s undo • %s copy • %s reset • %s help • %s quit",
-		configured.movementCompact(), configured.labels(actionRebaseDown), configured.labels(actionRebaseUp), configured.labels(actionJumpFirst), configured.labels(actionJumpLast), configured.labels(actionClearAndNext),
-		configured.labels(actionRecommended), configured.labels(actionYes), configured.labels(actionNo),
-		configured.choiceSummary(),
-		configured.labels(actionInline), configured.labels(actionExternal), configured.labels(actionInsertAbove), configured.labels(actionInsertBelow), configured.labels(actionDeleteSlot), configured.labels(actionClear),
-		configured.labels(actionUndo), configured.labels(actionCopy), configured.labels(actionReset), configured.labels(actionHelp), configured.labels(actionQuit))
-}
-
-func (configured keymap) isDefault() bool {
-	for _, definition := range actionDefinitions {
-		configuredKeys := configured.bindings[definition.action]
-		if len(configuredKeys) != len(definition.defaultBindings) {
-			return false
-		}
-		for index, defaultBinding := range definition.defaultBindings {
-			parsedDefault, err := parseKeyBinding(defaultBinding)
-			if err != nil || configuredKeys[index].name != parsedDefault.name {
-				return false
-			}
-		}
-	}
-	return true
+	return fmt.Sprintf("Actions: %s move · %s/%s edit · %s/%s/%s answer\n%s help · %s quit · %s undo · %s copy", configured.movementCompact(), configured.primaryLabel(actionInline), configured.primaryLabel(actionExternal), configured.primaryLabel(actionRecommended), configured.primaryLabel(actionYes), configured.primaryLabel(actionNo), configured.primaryLabel(actionHelp), configured.primaryLabel(actionQuit), configured.primaryLabel(actionUndo), configured.primaryLabel(actionCopy))
 }
 
 func (configured keymap) movementHelp() string {
@@ -474,4 +505,13 @@ func (configured keymap) choiceSummary() string {
 		choices = append(choices, configured.labels(definition.action)+"→"+definition.answer)
 	}
 	return strings.Join(choices, " ")
+}
+
+func (configured keymap) newlineLabel() string {
+	for _, binding := range configured.bindings[actionInsertNewline] {
+		if binding.name == "ctrl+j" {
+			return binding.display()
+		}
+	}
+	return configured.primaryLabel(actionInsertNewline)
 }
