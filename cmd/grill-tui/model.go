@@ -43,6 +43,7 @@ const (
 	inlineAnswerMode
 	promptBindingsMode
 	helpBindingsMode
+	chooseMode
 )
 
 type worksheetModel struct {
@@ -63,6 +64,7 @@ type worksheetModel struct {
 	pendingKeys   []string
 	sequenceToken uint64
 	sequenceBy    time.Time
+	chosen        chosenSlots
 }
 
 type externalEditorFinishedMsg struct {
@@ -184,6 +186,9 @@ func (model worksheetModel) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) 
 	if model.helpOpen {
 		return model.handleHelpStep(keyStep(key))
 	}
+	if model.mode == chooseMode {
+		return model.handleChooseStep(keyStep(key))
+	}
 	updated, command := model.handleNormalStep(keyStep(key))
 	return updated, command
 }
@@ -282,6 +287,11 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		})
 	}
 	switch action {
+	case actionChoose:
+		model.mode = chooseMode
+		model.chosen = nil
+		model.status = "Choose answers to copy"
+		return model, nil
 	case actionPreviewDown, actionPreviewUp:
 		delta := model.layout().panelRows
 		if action == actionPreviewUp {
@@ -592,7 +602,7 @@ func (model worksheetModel) openExternalEditor() (worksheetModel, tea.Cmd) {
 }
 
 func (model worksheetModel) handleMouse(message tea.MouseMsg) worksheetModel {
-	if model.mode != normalMode || model.helpOpen || model.terminalTooSmall() {
+	if (model.mode != normalMode && model.mode != chooseMode) || model.helpOpen || model.terminalTooSmall() {
 		return model
 	}
 	mouse := message.Mouse()
@@ -628,6 +638,9 @@ func (model worksheetModel) handleMouse(message tea.MouseMsg) worksheetModel {
 			return model
 		}
 		number := model.worksheet.Viewport + rowOffset
+		if model.mode == chooseMode {
+			return model.moveChooseCursor(number)
+		}
 		candidate := model.worksheet
 		candidate.Selected = number
 		return model.persistWorksheet(candidate, "Answer Slot selected")
@@ -676,6 +689,9 @@ func (model worksheetModel) moveSelection(change int) worksheetModel {
 	candidate, moved := model.worksheet.withSelection(change)
 	if !moved {
 		return model
+	}
+	if model.mode == chooseMode {
+		return model.moveChooseCursor(candidate.Selected)
 	}
 	const status = "Selection moved"
 	return model.persistWorksheet(candidate, status)
@@ -769,6 +785,13 @@ func (model worksheetModel) worksheetView() string {
 	layout := model.layout()
 	lines := make([]string, model.size.height)
 	lines[0] = model.styled(headingStyle, "Grill TUI — Worksheet · "+model.modeLabel())
+	if model.mode == chooseMode {
+		heading := "Grill TUI — " + model.modeLabel()
+		if runewidth.StringWidth(heading) > layout.width {
+			heading = model.modeLabel()
+		}
+		lines[0] = model.styled(headingStyle, heading)
+	}
 	lines[1] = "Worksheet Name: " + string(activeWorksheetStore.name)
 	countLabel := fmt.Sprintf(" · %d Answer Slots", model.worksheet.slotCount())
 	if runewidth.StringWidth(lines[1]+countLabel) <= layout.width {
@@ -793,6 +816,9 @@ func (model worksheetModel) worksheetView() string {
 	if lines[3] == "" {
 		lines[3] = "   No. │ Answer (blank = unanswered; > = selected)"
 	}
+	if model.mode == chooseMode && strings.HasPrefix(lines[3], "   No.") {
+		lines[3] = "   No. │ Answer ([x] chosen; > cursor)"
+	}
 	count := min(layout.ledgerRows, model.worksheet.LastNumber-model.worksheet.Viewport+1)
 	for offset := 0; offset < count; offset++ {
 		number := model.worksheet.Viewport + offset
@@ -801,6 +827,13 @@ func (model worksheetModel) worksheetView() string {
 			marker = ">"
 		}
 		line := fmt.Sprintf("%s %d │ %s", marker, number, truncateGridAnswer(model.worksheet.answer(number), model.gridAnswerDisplayWidth(model.worksheet.Viewport+count-1)))
+		if model.mode == chooseMode {
+			chosen := " "
+			if model.chosen.contains(number) {
+				chosen = "x"
+			}
+			line = fmt.Sprintf("%s %d │ [%s] %s", marker, number, chosen, truncateGridAnswer(model.worksheet.answer(number), max(1, model.gridAnswerDisplayWidth(model.worksheet.Viewport+count-1)-4)))
+		}
 		if marker == ">" {
 			line = model.styled(selectedStyle, line)
 		}
@@ -817,7 +850,11 @@ func (model worksheetModel) worksheetView() string {
 		copy(lines[layout.panelTop:layout.panelTop+layout.panelRows], preview[offset:min(len(preview), offset+layout.panelRows)])
 		if len(preview) > layout.panelRows {
 			lines[layout.panelTop-1] += fmt.Sprintf(" lines %d-%d/%d", offset+1, min(len(preview), offset+layout.panelRows), len(preview))
-			lines[layout.panelTop+layout.panelRows] = model.keymap.labels(actionPreviewUp) + "/" + model.keymap.labels(actionPreviewDown) + " preview · panel wheel"
+			up, down := actionPreviewUp, actionPreviewDown
+			if model.mode == chooseMode {
+				up, down = actionChoosePreviewUp, actionChoosePreviewDown
+			}
+			lines[layout.panelTop+layout.panelRows] = model.keymap.labels(up) + "/" + model.keymap.labels(down) + " preview · panel wheel"
 		}
 	}
 	lines[layout.statusTop] = model.styled(statusStyle, "Status: "+displayedStatus(model.statusText()))
@@ -825,11 +862,17 @@ func (model worksheetModel) worksheetView() string {
 	if model.mode == inlineAnswerMode {
 		actions = model.insertHelp()
 	}
+	if model.mode == chooseMode {
+		actions = model.keymap.chooseHelp()
+	}
 	copy(lines[layout.actionTop:], strings.Split(actions, "\n"))
 	return model.presentLines(lines, layout)
 }
 
 func (model worksheetModel) modeLabel() string {
+	if model.mode == chooseMode {
+		return fmt.Sprintf("Choose Mode · Chosen: %d", model.chosen.count())
+	}
 	if model.mode == inlineAnswerMode {
 		return "Insert Mode"
 	}
@@ -858,7 +901,11 @@ func (model *worksheetModel) configureEditor() {
 func (model worksheetModel) editorTopRow() int { return model.layout().panelTop }
 
 func (model worksheetModel) helpLines() []string {
-	return strings.Split(runewidth.Wrap(strings.TrimSpace(model.keymap.completeHelp()), model.layout().width), "\n")[1:]
+	help := model.keymap.completeHelp()
+	if model.mode == chooseMode {
+		help = model.keymap.chooseCompleteHelp()
+	}
+	return strings.Split(runewidth.Wrap(strings.TrimSpace(help), model.layout().width), "\n")[1:]
 }
 func (model *worksheetModel) clampHelpOffset() {
 	model.helpOffset = max(0, min(model.helpOffset, max(0, len(model.helpLines())-max(1, model.size.height-3))))
@@ -909,6 +956,10 @@ func (model worksheetModel) renderSmallTerminalView(instruction, assurance strin
 	} else {
 		lines = append(lines, strings.Split(assurance, "\n")...)
 		quit := actionQuit
+		if model.mode == chooseMode {
+			quit = actionChooseQuit
+			lines = append(lines, model.modeLabel(), model.keymap.primaryLabel(actionChooseClose)+" normal")
+		}
 		if model.mode == startingNumberMode || model.mode == resumeNumberMode {
 			quit = actionPromptQuit
 		}

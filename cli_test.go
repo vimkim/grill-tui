@@ -380,7 +380,7 @@ func TestDefaultQuitBindingsExit(t *testing.T) {
 
 func TestConfiguredBindingsDriveActionsAndEffectiveHelp(t *testing.T) {
 	configHome := t.TempDir()
-	writeConfigFixture(t, configHome, "[keymap]\nmove_down = [\"z\", \"v\"]\n")
+	writeConfigFixture(t, configHome, "[keymap]\nchoose_mode = []\nmove_down = [\"z\", \"v\"]\n")
 	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{values: map[string]string{
 		"XDG_CONFIG_HOME": configHome,
 	}}, "5")
@@ -576,6 +576,7 @@ func TestConfiguredQuitCanRemoveCtrlCButCannotRemoveEveryBinding(t *testing.T) {
 func TestRemappedPresetBindingsKeepTheirActionSemantics(t *testing.T) {
 	configHome := t.TempDir()
 	writeConfigFixture(t, configHome, `[keymap]
+choose_mode = []
 recommended = ["z"]
 choice_upper_a = ["v"]
 explain = ["h"]

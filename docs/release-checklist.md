@@ -134,6 +134,27 @@ A pass requires the applicable supported clipboard route to work in its actual e
 - [ ] Confirm a wrapper script works for editor flags; the configured value is a single
       executable path rather than a shell command.
 
+## Choose Mode and repeated questions
+
+All checks in this section remain **pending** until observed in a real terminal. Executable
+PTY tests and fixture clipboard captures provide automated evidence separately.
+
+- [ ] Answer through Q11, revise Q3 and Q5, and enter Choose Mode with `v` at Q3. Choose
+      Q3, Q5, and Q8 with Space; confirm the cursor advances to Q9. Press `f`; confirm Q9–Q11
+      are added, Q11 is current, and the chosen count is six. Copy with plain `s` into an
+      independent application and verify only Q3, Q5, Q8–Q11, original numbers, and multiline text.
+- [ ] Revisit a chosen slot and remove it with Space; verify the cursor advances. Repeat copy,
+      choose only blanks, and copy an empty set: the last two must preserve the desktop clipboard.
+      Clipboard failure must leave answers and choices intact; Normal Mode copy remains complete.
+- [ ] Distinguish cursor `>` from chosen `[x]` and unchosen `[ ]` under normal colors and
+      `NO_COLOR=1`, at 80×24, narrow, and wide sizes. Resize and open/close mode-aware help without
+      losing choices. Mouse navigation changes the cursor independently of membership.
+- [ ] Rebind Choose Mode toggle, forward, copy, close, and quit; verify displayed actions and
+      behavior. At tiny sizes, the effective return-to-Normal and quit keys remain available.
+- [ ] Exit Choose Mode, then undo the prior answer action. Verify entering/choosing/copying
+      preserved that undo, reset/edit/structural keys were inactive in Choose Mode, and the
+      chosen set is empty when reentering or restarting.
+
 ## Live layout, help, and safety
 
 - [ ] Resize the live Normal and Insert modes through **80×24, 120×36, 160×45, a narrow supported

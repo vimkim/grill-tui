@@ -27,7 +27,10 @@ type clipboardCommand struct {
 }
 
 func copyAnswerList(storedWorksheet worksheet) tea.Cmd {
-	answerList := storedWorksheet.answerList()
+	return copyAnswerText(storedWorksheet.answerList())
+}
+
+func copyAnswerText(answerList string) tea.Cmd {
 	return func() tea.Msg {
 		if answerList == "" {
 			return clipboardResultMsg{empty: true}

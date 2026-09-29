@@ -98,6 +98,7 @@ Normal Mode bindings are case-sensitive. Uppercase `C`, `D`, `E`, and `Y` invoke
 | `1`–`5`, `a`–`e`, `A` / `B` | Answer with the exact number or letter, then advance |
 | `x` | Answer `explain further`, then advance |
 | `i` | Edit the current Custom answer in Insert Mode |
+| `v` | Enter Choose Mode to copy a subset of answers |
 | `E` | Edit the current answer with an external editor |
 | `O` / `o` | Insert and select a blank slot above / below, shifting later answers with their numbers |
 | `D` | Delete the slot and shift later slots upward; deleting the only slot is refused |
@@ -168,7 +169,7 @@ and dimensions; the throwaway prototype is design evidence only.
 
 ## Copying your answers
 
-`s`, `Ctrl-S`, `C`, and `Y` copy only answered slots using the same Answer List format as
+In Normal Mode, `s`, `Ctrl-S`, `C`, and `Y` copy all answered slots using the same Answer List format as
 `result --answers` and `query`. Some terminals intercept Ctrl-S for flow control; plain `s`
 is the dependable alternative. With no answers, the clipboard is left unchanged.
 
@@ -179,6 +180,55 @@ route. The status names the successful route; when all routes fail it reports an
 changing answers. OSC 52 success means the sequence was written; the terminal or tmux must
 permit clipboard updates for it to reach the actual clipboard. `TERM=dumb` cannot use that
 fallback. Verify actual desktop/SSH clipboard receipt with the release checklist.
+
+## Choosing answers for reasked questions
+
+When you answer `explain further`, the conversation may rephrase that question and ask it
+again alongside new questions. Update those answers in Normal or Insert Mode, then use
+Choose Mode to copy just the numbers requested in the new round.
+
+Press `v` in Normal Mode. The cursor stays on the current Answer Slot; choices start empty.
+`>` identifies the cursor, while `[x]` marks a chosen slot and `[ ]` an unchosen slot.
+The header shows Choose Mode and the chosen-slot count, including chosen unanswered slots.
+
+| Choose Mode key | Action |
+| --- | --- |
+| `↑` / `↓`, `k` / `j`, `Ctrl-P` / `Ctrl-N` | Move the cursor without changing choices |
+| `gg` / `G` | First slot / Last Answered Number (first slot if empty) |
+| `Space` | Toggle the current slot's choice, then advance; stay at the final logical slot |
+| `f` | Add every slot from the cursor through Last Answered Number, then move there |
+| `s`, `Ctrl-S`, `C`, `Y` | Copy only chosen answered slots; remain in Choose Mode |
+| `PgUp` / `PgDn` | Scroll the selected answer preview |
+| `?` | Open Choose Mode help, retaining choices when it closes |
+| `Esc` | Return to Normal Mode and discard choices |
+| `q`, `Ctrl-Q`, `Ctrl-C` | Quit |
+
+For a round asking **Q3, Q5, Q8–Q11**, with Q11 the Last Answered Number:
+
+1. Navigate to Q3 in Normal Mode and press `v`.
+2. Press Space on Q3, navigate to Q5 and press Space, then navigate to Q8 and press Space.
+   Q3, Q5, and Q8 are chosen; the cursor is now at Q9.
+3. Press `f`. Q9–Q11 are added to the earlier choices and the cursor moves to Q11.
+4. Press `s`. The clipboard contains only answers to **3, 5, 8, 9, 10, 11**, in that order,
+   with their original question numbers and multiline indentation.
+
+Revisit a chosen slot and press Space to remove it and advance. `f` adds to the existing set;
+it stops at the highest answered number, ignoring trailing blanks. With no answers, or with
+the cursor beyond that number, it reports no forward answered range and leaves choices intact.
+Gaps can be chosen but their unanswered slots are omitted from the copied Answer List. A chosen
+answer still containing `explain further` is copied literally until you replace it.
+
+With no chosen answered slots, copy leaves the clipboard unchanged and reports that outcome.
+A copy failure preserves the choices and answers. Successful copy keeps the choices for repeat
+copying or adjustment. Choices and Choose Mode navigation are temporary: they survive help and
+resize, but are discarded on leaving the mode or restarting. They do not save Worksheet data
+or consume the answer undo. Mouse click/wheel navigation moves the cursor without changing
+choices; the preview wheel scrolls the answer.
+
+Return to Normal Mode to edit answers, enter Presets, rebase, insert/delete slots, undo, or reset.
+Finish an Insert Mode draft before entering Choose Mode. Space remains clear-and-advance in
+Normal Mode and literal text in Insert Mode. The tool chooses answers manually; the conversation
+decides which questions to reask.
 
 ## Storage and SQL
 
@@ -261,7 +311,9 @@ wrong value types, duplicate bindings, and ambiguous prefixes in the same mode a
 before opening a Worksheet.
 
 Bindings are arrays and mode-specific: `[keymap]` for Normal Mode, `[keymap.insert]` for Insert
-Mode, `[keymap.prompt]` for starting/resume prompts, and `[keymap.help_view]` for the help overlay.
+Mode, `[keymap.choose]` for Choose Mode, `[keymap.prompt]` for starting/resume prompts, and
+`[keymap.help_view]` for the help overlay. Normal Mode `choose_mode` controls entry; its default
+`v` must be rebound or disabled with `choose_mode = []` if another Normal Mode action uses `v`.
 Each binding can be a single key (`"z"`), contiguous sequence (`"gg"`), or named-key sequence
 (`"ctrl+x ctrl+y"`). Sequences are case-sensitive. A pending prefix appears in status, expires
 after one second by default, and is cancelled by a mismatch; the nonmatching key still performs
@@ -274,6 +326,7 @@ For example, remap movement and give Ctrl-Q save-and-stay while keeping Ctrl-C s
 sequence_timeout_ms = 1000 # allowed: 100–5000 milliseconds
 
 [keymap]
+choose_mode = ["ctrl+v"] # release v for the movement binding below
 move_down = ["z", "v"]
 quit = ["q"]
 preview_up = ["pgup"]
@@ -284,6 +337,20 @@ commit = ["enter"]
 finish = ["esc", "ctrl+q"]
 save_quit = ["ctrl+c"] # remove Ctrl-Q here to avoid a same-mode conflict
 newline = ["ctrl+enter", "ctrl+j", "alt+enter"]
+
+[keymap.choose]
+toggle = ["space"]
+forward = ["f"]
+close = ["esc"]
+move_down = ["down", "j", "ctrl+n"]
+move_up = ["up", "k", "ctrl+p"]
+jump_first = ["gg"]
+jump_last = ["G"]
+copy = ["s", "ctrl+s", "C", "Y"]
+preview_up = ["pgup"]
+preview_down = ["pgdown"]
+help = ["?"]
+quit = ["q", "ctrl+q", "ctrl+c"]
 
 [keymap.help_view]
 up = ["up", "k"]
@@ -300,8 +367,11 @@ Help groups Navigation, Answering, Editing, Structure, Output, and Worksheet, sh
 bindings including `[]` as unbound, and pages at small sizes. The help controls above are the
 defaults; closing help preserves Worksheet state and undo. Normal `quit`, Insert `commit`,
 `finish`, and `save_quit`, prompt `submit` and `quit`, and help `close` and `quit` must retain at
-least one binding each. `copy` must retain a route other than Ctrl-S. Mode separation lets the
-same key do different things in Normal, Insert, prompt, and help modes.
+least one binding each. Choose Mode `close`, `quit`, and `copy` must also retain bindings.
+Both Normal and Choose Mode `copy` must retain a route other than Ctrl-S. Choose Mode uses
+independent bindings, so remapping Normal Mode movement or copy does not change Choose Mode.
+Mode separation lets the same key do different things in Normal, Insert, Choose, prompt,
+and help modes. Choose Mode help displays its effective bindings, including unbound actions.
 
 ## V1 platform boundary
 
@@ -329,7 +399,8 @@ Acceptance tests drive a freshly compiled executable through subprocesses and a 
 installed smoke uses the same harness with a test-only external executable selector, installs
 through `just install` into a temporary `GOBIN`, and runs the named workflow through `just test`.
 It isolates working/configuration directories and checks persisted multiline answers, resume,
-live readers, list/result/query/config/help/version, and public SQL. Production CLI contains no
+live readers, list/result/query/config/help/version, selective Choose Mode clipboard output,
+and public SQL. Production CLI contains no
 test routes. Run `just check` before pushing; GitHub Actions runs the repository gates.
 
 ## License

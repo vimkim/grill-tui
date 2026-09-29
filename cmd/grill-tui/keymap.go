@@ -12,58 +12,71 @@ import (
 type keyAction string
 
 const (
-	actionPreviewDown   keyAction = "preview_down"
-	actionPreviewUp     keyAction = "preview_up"
-	actionHelpDown      keyAction = "help_down"
-	actionHelpUp        keyAction = "help_up"
-	actionHelpPageDown  keyAction = "help_page_down"
-	actionHelpPageUp    keyAction = "help_page_up"
-	actionHelpFirst     keyAction = "help_first"
-	actionHelpLast      keyAction = "help_last"
-	actionHelpClose     keyAction = "help_close"
-	actionHelpQuit      keyAction = "help_quit"
-	actionSaveQuit      keyAction = "save_quit"
-	actionMoveDown      keyAction = "move_down"
-	actionMoveUp        keyAction = "move_up"
-	actionRebaseDown    keyAction = "rebase_down"
-	actionRebaseUp      keyAction = "rebase_up"
-	actionJumpFirst     keyAction = "jump_first"
-	actionJumpLast      keyAction = "jump_last"
-	actionClearAndNext  keyAction = "clear_and_next"
-	actionInsertAbove   keyAction = "insert_above"
-	actionInsertBelow   keyAction = "insert_below"
-	actionDeleteSlot    keyAction = "delete_slot"
-	actionRecommended   keyAction = "recommended"
-	actionYes           keyAction = "yes"
-	actionNo            keyAction = "no"
-	actionChoice1       keyAction = "choice_1"
-	actionChoice2       keyAction = "choice_2"
-	actionChoice3       keyAction = "choice_3"
-	actionChoice4       keyAction = "choice_4"
-	actionChoice5       keyAction = "choice_5"
-	actionChoiceA       keyAction = "choice_a"
-	actionChoiceB       keyAction = "choice_b"
-	actionChoiceC       keyAction = "choice_c"
-	actionChoiceD       keyAction = "choice_d"
-	actionChoiceE       keyAction = "choice_e"
-	actionChoiceUpperA  keyAction = "choice_upper_a"
-	actionChoiceUpperB  keyAction = "choice_upper_b"
-	actionExplain       keyAction = "explain"
-	actionInline        keyAction = "inline"
-	actionExternal      keyAction = "external"
-	actionClear         keyAction = "clear"
-	actionUndo          keyAction = "undo"
-	actionCopy          keyAction = "copy"
-	actionReset         keyAction = "reset"
-	actionHelp          keyAction = "help"
-	actionQuit          keyAction = "quit"
-	actionCommitNext    keyAction = "commit"
-	actionFinish        keyAction = "finish"
-	actionInsertNewline keyAction = "newline"
-	actionBackspace     keyAction = "backspace"
-	actionPromptSubmit  keyAction = "submit"
-	actionPromptErase   keyAction = "erase"
-	actionPromptQuit    keyAction = "prompt_quit"
+	actionChoose            keyAction = "choose_mode"
+	actionChooseToggle      keyAction = "choose_toggle"
+	actionChooseForward     keyAction = "choose_forward"
+	actionChooseClose       keyAction = "choose_close"
+	actionChooseDown        keyAction = "choose_down"
+	actionChooseUp          keyAction = "choose_up"
+	actionChooseFirst       keyAction = "choose_first"
+	actionChooseLast        keyAction = "choose_last"
+	actionChooseQuit        keyAction = "choose_quit"
+	actionChooseHelp        keyAction = "choose_help"
+	actionChooseCopy        keyAction = "choose_copy"
+	actionChoosePreviewDown keyAction = "choose_preview_down"
+	actionChoosePreviewUp   keyAction = "choose_preview_up"
+	actionPreviewDown       keyAction = "preview_down"
+	actionPreviewUp         keyAction = "preview_up"
+	actionHelpDown          keyAction = "help_down"
+	actionHelpUp            keyAction = "help_up"
+	actionHelpPageDown      keyAction = "help_page_down"
+	actionHelpPageUp        keyAction = "help_page_up"
+	actionHelpFirst         keyAction = "help_first"
+	actionHelpLast          keyAction = "help_last"
+	actionHelpClose         keyAction = "help_close"
+	actionHelpQuit          keyAction = "help_quit"
+	actionSaveQuit          keyAction = "save_quit"
+	actionMoveDown          keyAction = "move_down"
+	actionMoveUp            keyAction = "move_up"
+	actionRebaseDown        keyAction = "rebase_down"
+	actionRebaseUp          keyAction = "rebase_up"
+	actionJumpFirst         keyAction = "jump_first"
+	actionJumpLast          keyAction = "jump_last"
+	actionClearAndNext      keyAction = "clear_and_next"
+	actionInsertAbove       keyAction = "insert_above"
+	actionInsertBelow       keyAction = "insert_below"
+	actionDeleteSlot        keyAction = "delete_slot"
+	actionRecommended       keyAction = "recommended"
+	actionYes               keyAction = "yes"
+	actionNo                keyAction = "no"
+	actionChoice1           keyAction = "choice_1"
+	actionChoice2           keyAction = "choice_2"
+	actionChoice3           keyAction = "choice_3"
+	actionChoice4           keyAction = "choice_4"
+	actionChoice5           keyAction = "choice_5"
+	actionChoiceA           keyAction = "choice_a"
+	actionChoiceB           keyAction = "choice_b"
+	actionChoiceC           keyAction = "choice_c"
+	actionChoiceD           keyAction = "choice_d"
+	actionChoiceE           keyAction = "choice_e"
+	actionChoiceUpperA      keyAction = "choice_upper_a"
+	actionChoiceUpperB      keyAction = "choice_upper_b"
+	actionExplain           keyAction = "explain"
+	actionInline            keyAction = "inline"
+	actionExternal          keyAction = "external"
+	actionClear             keyAction = "clear"
+	actionUndo              keyAction = "undo"
+	actionCopy              keyAction = "copy"
+	actionReset             keyAction = "reset"
+	actionHelp              keyAction = "help"
+	actionQuit              keyAction = "quit"
+	actionCommitNext        keyAction = "commit"
+	actionFinish            keyAction = "finish"
+	actionInsertNewline     keyAction = "newline"
+	actionBackspace         keyAction = "backspace"
+	actionPromptSubmit      keyAction = "submit"
+	actionPromptErase       keyAction = "erase"
+	actionPromptQuit        keyAction = "prompt_quit"
 )
 
 type actionDefinition struct {
@@ -77,6 +90,19 @@ type actionDefinition struct {
 }
 
 var actionDefinitions = []actionDefinition{
+	{action: actionChoose, defaultBindings: []string{"v"}},
+	{action: actionChooseToggle, mode: chooseMode, configName: "toggle", defaultBindings: []string{"space"}},
+	{action: actionChooseForward, mode: chooseMode, configName: "forward", defaultBindings: []string{"f"}},
+	{action: actionChooseClose, mode: chooseMode, configName: "close", defaultBindings: []string{"esc"}, required: true},
+	{action: actionChooseDown, mode: chooseMode, configName: "move_down", defaultBindings: []string{"down", "j", "ctrl+n"}},
+	{action: actionChooseUp, mode: chooseMode, configName: "move_up", defaultBindings: []string{"up", "k", "ctrl+p"}},
+	{action: actionChooseFirst, mode: chooseMode, configName: "jump_first", defaultBindings: []string{"gg"}},
+	{action: actionChooseLast, mode: chooseMode, configName: "jump_last", defaultBindings: []string{"G"}},
+	{action: actionChooseQuit, mode: chooseMode, configName: "quit", defaultBindings: []string{"q", "ctrl+q", "ctrl+c"}, required: true},
+	{action: actionChooseHelp, mode: chooseMode, configName: "help", defaultBindings: []string{"?"}},
+	{action: actionChooseCopy, mode: chooseMode, configName: "copy", defaultBindings: []string{"s", "ctrl+s", "C", "Y"}, required: true},
+	{action: actionChoosePreviewDown, mode: chooseMode, configName: "preview_down", defaultBindings: []string{"pgdown"}},
+	{action: actionChoosePreviewUp, mode: chooseMode, configName: "preview_up", defaultBindings: []string{"pgup"}},
 	{action: actionPreviewDown, defaultBindings: []string{"pgdown"}},
 	{action: actionPreviewUp, defaultBindings: []string{"pgup"}},
 	{action: actionHelpDown, mode: helpBindingsMode, configName: "down", defaultBindings: []string{"down", "j"}},
@@ -164,8 +190,8 @@ func buildKeymap(bindings map[keyAction][]string, timeoutMS int) (keymap, error)
 	}
 	configured := keymap{
 		bindings:        make(map[keyAction][]keyBinding, len(actionDefinitions)),
-		actions:         map[interactionMode]map[string]keyAction{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}, helpBindingsMode: {}},
-		prefixes:        map[interactionMode]map[string]bool{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}, helpBindingsMode: {}},
+		actions:         map[interactionMode]map[string]keyAction{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}, helpBindingsMode: {}, chooseMode: {}},
+		prefixes:        map[interactionMode]map[string]bool{normalMode: {}, inlineAnswerMode: {}, promptBindingsMode: {}, helpBindingsMode: {}, chooseMode: {}},
 		sequenceTimeout: time.Duration(timeoutMS) * time.Millisecond,
 	}
 	type assignedBinding struct {
@@ -200,15 +226,20 @@ func buildKeymap(bindings map[keyAction][]string, timeoutMS int) (keymap, error)
 			configured.bindings[definition.action] = append(configured.bindings[definition.action], binding)
 		}
 	}
-	copyHasDependableRoute := false
-	for _, binding := range configured.bindings[actionCopy] {
-		if binding.name != "ctrl+s" {
-			copyHasDependableRoute = true
-			break
+	for _, copyAction := range []struct {
+		action keyAction
+		option string
+	}{{actionCopy, "keymap.copy"}, {actionChooseCopy, "keymap.choose.copy"}} {
+		dependable := false
+		for _, binding := range configured.bindings[copyAction.action] {
+			if binding.name != "ctrl+s" {
+				dependable = true
+				break
+			}
 		}
-	}
-	if !copyHasDependableRoute {
-		return keymap{}, fmt.Errorf("keymap.copy must include a binding other than ctrl+s because terminals may intercept Ctrl-S")
+		if !dependable {
+			return keymap{}, fmt.Errorf("%s must include a binding other than ctrl+s because terminals may intercept Ctrl-S", copyAction.option)
+		}
 	}
 	return configured, nil
 }
@@ -434,6 +465,7 @@ Structure
 Slots: %s/%s insert; %s delete
 Output
 Mouse: click/wheel; Copy: %s
+Choose Mode: %s enter; %s toggle+next; %s through last; %s copy chosen
 Worksheet
 Reset: %s twice within two seconds
 Help: %s; Quit: %s
@@ -449,7 +481,9 @@ Help close: %s; Help quit: %s
 		configured.labels(actionCommitNext), configured.labels(actionFinish), configured.labels(actionInsertNewline), configured.labels(actionSaveQuit),
 		configured.labels(actionBackspace), configured.labels(actionPromptErase),
 		configured.labels(actionClear), configured.labels(actionUndo),
-		configured.labels(actionInsertAbove), configured.labels(actionInsertBelow), configured.labels(actionDeleteSlot), configured.labels(actionCopy), configured.labels(actionReset), configured.labels(actionHelp), configured.labelsWithSeparator(actionQuit, ", "),
+		configured.labels(actionInsertAbove), configured.labels(actionInsertBelow), configured.labels(actionDeleteSlot), configured.labels(actionCopy),
+		configured.labels(actionChoose), configured.labels(actionChooseToggle), configured.labels(actionChooseForward), configured.labels(actionChooseCopy),
+		configured.labels(actionReset), configured.labels(actionHelp), configured.labelsWithSeparator(actionQuit, ", "),
 		configured.labels(actionPromptQuit), configured.labels(actionHelpClose), configured.labels(actionHelpQuit))
 }
 
@@ -462,7 +496,32 @@ func (configured keymap) primaryLabel(action keyAction) string {
 }
 
 func (configured keymap) compactHelp() string {
-	return fmt.Sprintf("Actions: %s move · %s/%s edit · %s/%s/%s answer\n%s help · %s quit · %s undo · %s copy", configured.movementCompact(), configured.primaryLabel(actionInline), configured.primaryLabel(actionExternal), configured.primaryLabel(actionRecommended), configured.primaryLabel(actionYes), configured.primaryLabel(actionNo), configured.primaryLabel(actionHelp), configured.primaryLabel(actionQuit), configured.primaryLabel(actionUndo), configured.primaryLabel(actionCopy))
+	return fmt.Sprintf("Actions: %s move · %s/%s edit · %s/%s/%s answer\n%s help · %s quit · %s undo · %s copy · %s choose", configured.movementCompact(), configured.primaryLabel(actionInline), configured.primaryLabel(actionExternal), configured.primaryLabel(actionRecommended), configured.primaryLabel(actionYes), configured.primaryLabel(actionNo), configured.primaryLabel(actionHelp), configured.primaryLabel(actionQuit), configured.primaryLabel(actionUndo), configured.primaryLabel(actionCopy), configured.primaryLabel(actionChoose))
+}
+
+func (configured keymap) chooseHelp() string {
+	return fmt.Sprintf("Actions: %s choose+next · %s through last\n%s copy · %s normal · %s help · %s quit", configured.primaryLabel(actionChooseToggle), configured.primaryLabel(actionChooseForward), configured.primaryLabel(actionChooseCopy), configured.primaryLabel(actionChooseClose), configured.primaryLabel(actionChooseHelp), configured.primaryLabel(actionChooseQuit))
+}
+
+func (configured keymap) chooseCompleteHelp() string {
+	return fmt.Sprintf(`Grill TUI — Complete Help
+Choose Mode
+[x] chosen; [ ] not chosen; > current cursor
+Navigation
+Move down: %s; up: %s
+Jump: %s first; %s last answered
+Preview: %s/%s or panel wheel
+Choosing
+%s toggle+next; %s add through Last Answered Number
+Answers and answer undo stay unchanged
+Output
+Copy chosen answers: %s
+Unanswered slots are omitted; empty choices keep the clipboard
+Worksheet
+%s Normal Mode (discard choices); %s help; %s quit
+Help close: %s; Help quit: %s
+Help pages: %s/%s; scroll: %s/%s; first/last: %s/%s
+`, configured.labels(actionChooseDown), configured.labels(actionChooseUp), configured.labels(actionChooseFirst), configured.labels(actionChooseLast), configured.labels(actionChoosePreviewUp), configured.labels(actionChoosePreviewDown), configured.labels(actionChooseToggle), configured.labels(actionChooseForward), configured.labels(actionChooseCopy), configured.labels(actionChooseClose), configured.labels(actionChooseHelp), configured.labels(actionChooseQuit), configured.labels(actionHelpClose), configured.labels(actionHelpQuit), configured.labels(actionHelpPageUp), configured.labels(actionHelpPageDown), configured.labels(actionHelpUp), configured.labels(actionHelpDown), configured.labels(actionHelpFirst), configured.labels(actionHelpLast))
 }
 
 func (configured keymap) movementHelp() string {

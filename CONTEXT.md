@@ -35,6 +35,13 @@ The mode for navigating Answer Slots and invoking Worksheet actions.
 The mode for editing the selected Answer Slot's Custom answer directly in the
 Worksheet.
 
+**Choose Mode**:
+The mode for choosing which Answer Slots contribute to a copied Answer List.
+
+**Chosen Answer Slots**:
+The set of Answer Slots included in a Choose Mode copy. Membership is independent
+of the current place in the Worksheet.
+
 **Answer List**:
 The numbered text of answered slots, ordered by number, with continuation lines
 indented beneath their answer text.

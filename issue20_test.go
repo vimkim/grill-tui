@@ -55,7 +55,7 @@ func TestNonmatchingKeyReplaysAfterPendingSequence(t *testing.T) {
 
 func TestRemappedSequenceAndInsertFinishStayInTheirModes(t *testing.T) {
 	configHome := t.TempDir()
-	writeConfigFixture(t, configHome, "[keymap]\njump_first = [\"zz\"]\nquit = [\"v\"]\n[keymap.insert]\nfinish = [\"v\"]\n")
+	writeConfigFixture(t, configHome, "[keymap]\nchoose_mode = []\njump_first = [\"zz\"]\nquit = [\"v\"]\n[keymap.insert]\nfinish = [\"v\"]\n")
 	terminal := startTerminalWithEnvironment(t, t.TempDir(), environmentOverrides{values: map[string]string{"XDG_CONFIG_HOME": configHome}}, "5")
 	terminal.send(t, "j")
 	terminal.waitForSelection(t, 6)

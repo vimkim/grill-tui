@@ -17,7 +17,12 @@ func TestInstalledWorksheetWorkflow(t *testing.T) {
 		}
 	}
 	workingDir, configHome := t.TempDir(), t.TempDir()
-	environment := environmentOverrides{values: map[string]string{"XDG_CONFIG_HOME": configHome}}
+	fixture := t.TempDir()
+	capture := filepath.Join(fixture, "clipboard")
+	writeEditorFixture(t, filepath.Join(fixture, "wl-copy"), "#!/bin/sh\n/bin/cat > \"$CAPTURE\"\n")
+	environment := environmentOverrides{values: map[string]string{
+		"XDG_CONFIG_HOME": configHome, "PATH": fixture, "WAYLAND_DISPLAY": "test", "CAPTURE": capture,
+	}}
 	cli := func(args ...string) string {
 		t.Helper()
 		result := runCLI(t, workingDir, environment, args...)
@@ -49,6 +54,14 @@ func TestInstalledWorksheetWorkflow(t *testing.T) {
 	terminal.send(t, "\x1b")
 	terminal.waitFor(t, "Custom Answer committed")
 	terminal.waitForSelection(t, 42)
+	terminal.send(t, "v ")
+	terminal.waitForSelection(t, 43)
+	terminal.waitFor(t, "Chosen: 1")
+	terminal.send(t, "s")
+	terminal.waitFor(t, "Answer List copied using wl-copy")
+	assertFileContents(t, capture, []byte("42. first 界\n    second line"))
+	terminal.send(t, "\x1b")
+	terminal.waitFor(t, "Normal Mode")
 
 	const wantAnswers = "41. recommended\n42. first 界\n    second line"
 	if output := cli("result", "--name", "release-smoke", "--answers"); output != wantAnswers {

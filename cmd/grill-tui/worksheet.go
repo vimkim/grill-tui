@@ -56,9 +56,13 @@ func (storedWorksheet worksheet) answerList() string {
 }
 
 func (storedWorksheet worksheet) answerListBetween(from, to int) string {
+	return storedWorksheet.renderAnswerList(func(number int) bool { return number >= from && number <= to })
+}
+
+func (storedWorksheet worksheet) renderAnswerList(include func(int) bool) string {
 	numbers := make([]int, 0, len(storedWorksheet.Answers))
-	for number := range storedWorksheet.Answers {
-		if number >= from && number <= to {
+	for number, answer := range storedWorksheet.Answers {
+		if answer != "" && include(number) {
 			numbers = append(numbers, number)
 		}
 	}

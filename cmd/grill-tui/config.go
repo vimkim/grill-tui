@@ -65,8 +65,17 @@ func loadKeymap() (keymap, error) {
 	insertOptions := map[string]any{}
 	promptOptions := map[string]any{}
 	helpOptions := map[string]any{}
+	chooseOptions := map[string]any{}
 	normalOptions := map[string]any{}
 	for name, value := range raw.Keymap {
+		if name == "choose" {
+			var ok bool
+			chooseOptions, ok = value.(map[string]any)
+			if !ok {
+				return keymap{}, fmt.Errorf("configuration %s: keymap.choose must be a table", configPath)
+			}
+			continue
+		}
 		if name == "help_view" {
 			var ok bool
 			helpOptions, ok = value.(map[string]any)
@@ -102,6 +111,7 @@ func loadKeymap() (keymap, error) {
 		{name: "keymap.insert", mode: inlineAnswerMode, options: insertOptions},
 		{name: "keymap.prompt", mode: promptBindingsMode, options: promptOptions},
 		{name: "keymap.help_view", mode: helpBindingsMode, options: helpOptions},
+		{name: "keymap.choose", mode: chooseMode, options: chooseOptions},
 	} {
 		if err := applyConfiguredBindings(bindings, section.options, section.name, section.mode); err != nil {
 			return keymap{}, fmt.Errorf("configuration %s %w", configPath, err)
@@ -203,6 +213,12 @@ func defaultConfiguration() string {
 	result.WriteString("\n[keymap.help_view]\n")
 	for _, definition := range actionDefinitions {
 		if definition.mode == helpBindingsMode {
+			writeDefaultAction(&result, definition)
+		}
+	}
+	result.WriteString("\n[keymap.choose]\n")
+	for _, definition := range actionDefinitions {
+		if definition.mode == chooseMode {
 			writeDefaultAction(&result, definition)
 		}
 	}
