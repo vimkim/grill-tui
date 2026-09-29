@@ -287,7 +287,7 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		})
 	}
 	switch action {
-	case actionChoose:
+	case actionChoose, actionCopy:
 		model.mode = chooseMode
 		model.chosen = nil
 		model.status = "Choose answers to copy"
@@ -316,8 +316,6 @@ func (model worksheetModel) handleNormalStep(step string) (worksheetModel, tea.C
 		candidate, number := model.worksheet.withUndo()
 		status := fmt.Sprintf("Undid Answer Slot %d", number)
 		return model.persistWorksheet(candidate, status), nil
-	case actionCopy:
-		return model, copyAnswerList(model.worksheet)
 	case actionInline:
 		model.editor.resize(model.layoutFor(inlineAnswerMode).width, model.layoutFor(inlineAnswerMode).panelRows)
 		command, err := model.editor.open(model.worksheet.answer(model.worksheet.Selected))

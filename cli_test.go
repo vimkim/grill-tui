@@ -37,7 +37,7 @@ var completeHelpBindingDescriptions = []string{
 	"Presets: r/R recommended; y yes; n/N no", "Choices: 1–5; a–e; A/B",
 	"Explain: x", "Custom: i inline; E external editor",
 	"Insert Mode: Enter commit+next; Esc save+stay", "Ctrl-J", "hard newline",
-	"Correct: Backspace/Delete clear; u undo", "Mouse: click/wheel; Copy: s/Ctrl-S/C/Y",
+	"Correct: Backspace/Delete clear; u undo", "Mouse: click/wheel; Choose before copy: s/Ctrl-S/C/Y",
 	"Reset: Ctrl-R twice within two seconds", "Help: ?; Quit: q, Ctrl-Q, Ctrl-C",
 }
 
@@ -2109,16 +2109,20 @@ func TestCopyFailureIsActionableAndLeavesWorksheetUnchanged(t *testing.T) {
 		},
 		removed: []string{"WSL_DISTRO_NAME", "WSL_INTEROP"},
 	}, "998")
+	terminal.send(t, "v ")
+	terminal.waitFor(t, "Chosen: 1")
 	terminal.send(t, "s")
 	screen := terminal.waitFor(t, "Could not copy Answer List: all backends failed")
 	if !strings.Contains(screen, "check clipboard tools or OSC 52 support") {
 		t.Fatalf("failed-copy status is not actionable:\n%s", screen)
 	}
-	terminal.waitForSelection(t, 998)
+	terminal.waitForSelection(t, 999)
 	after := runCLI(t, workingDir, environmentOverrides{}, "result", "--answers")
 	if after.err != nil || after.stderr != "" || after.stdout != before.stdout {
 		t.Fatalf("failed copy changed Answer List\nbefore: %#v\nafter: %#v", before, after)
 	}
+	terminal.send(t, "\x1b")
+	terminal.waitFor(t, "Normal Mode")
 	assertUndoRestoresAnswer(t, terminal, 1000, "")
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
@@ -2132,6 +2136,8 @@ func installCopyAnswerListFixture(t *testing.T, workingDir string) {
 
 func copyAndExit(t *testing.T, terminal *testTerminal, key, status string) string {
 	t.Helper()
+	terminal.send(t, "vggf")
+	terminal.waitFor(t, "Choose Mode")
 	terminal.send(t, key)
 	screen := terminal.waitFor(t, status)
 	terminal.send(t, "q")

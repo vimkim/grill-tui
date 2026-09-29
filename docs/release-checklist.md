@@ -63,7 +63,8 @@ separately with tester, date, commit, terminal, and environment.
 
 Use a new temporary working directory and isolated XDG configuration in every environment.
 Launch `grill-tui --name release-check 41`; confirm the named range is 41–50, press `r`, then
-plain `s`. Paste into an independent text target and confirm `41. recommended`. Record the
+plain `s` to enter Choose Mode without changing the clipboard. Press `gg`, Space, then `s`
+to copy the chosen answer. Paste into an independent text target and confirm `41. recommended`. Record the
 clipboard backend named by status. Quit, reopen the same name without START, confirm Last
 Answered Number 41 and Enter's default 42, then inspect `result --answers`, inclusive `query`,
 and `list` while the TUI is open. Open a second name independently; a second writer on
@@ -75,8 +76,8 @@ terminal's selection override (often Shift-drag) still selects terminal text dur
 capture and Worksheet input continues afterward.
 
 Plain `s` is required. Record whether Ctrl-S arrives, but interception by terminal flow
-control, SSH, or tmux is informational. Copy an empty Worksheet too: it must report no answers
-and leave the independent target's existing clipboard content intact.
+control, SSH, or tmux is informational. On an empty Worksheet, press `s` to enter Choose Mode,
+then `s` again: it must report no answers and leave the existing clipboard content intact.
 
 ## Compatibility matrix
 
@@ -145,7 +146,9 @@ PTY tests and fixture clipboard captures provide automated evidence separately.
       independent application and verify only Q3, Q5, Q8–Q11, original numbers, and multiline text.
 - [ ] Revisit a chosen slot and remove it with Space; verify the cursor advances. Repeat copy,
       choose only blanks, and copy an empty set: the last two must preserve the desktop clipboard.
-      Clipboard failure must leave answers and choices intact; Normal Mode copy remains complete.
+      Clipboard failure must leave answers and choices intact. In Normal Mode, each of `s`,
+      `Ctrl-S`, `C`, and `Y` must enter Choose Mode with empty choices without copying, including
+      after leaving Choose Mode with Esc; the existing clipboard must remain intact.
 - [ ] Distinguish cursor `>` from chosen `[x]` and unchosen `[ ]` under normal colors and
       `NO_COLOR=1`, at 80×24, narrow, and wide sizes. Resize and open/close mode-aware help without
       losing choices. Mouse navigation changes the cursor independently of membership.

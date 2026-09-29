@@ -13,6 +13,43 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
+func TestNormalCopyKeysRequireChoosingAnswers(t *testing.T) {
+	for _, key := range []string{"s", "\x13", "C", "Y"} {
+		t.Run(fmt.Sprintf("key-%q", key), func(t *testing.T) {
+			dir, fixture := t.TempDir(), t.TempDir()
+			installCopyAnswerListFixture(t, dir)
+			capture := filepath.Join(fixture, "clipboard")
+			if err := os.WriteFile(capture, []byte("keep this"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			writeEditorFixture(t, filepath.Join(fixture, "wl-copy"), "#!/bin/sh\n/bin/cat > \"$CAPTURE\"\n")
+			terminal := startTerminalWithEnvironment(t, dir, environmentOverrides{values: map[string]string{
+				"PATH": fixture, "WAYLAND_DISPLAY": "test", "CAPTURE": capture,
+			}}, "998")
+			mark := len(terminal.output.String())
+			terminal.send(t, key)
+			screen := terminal.waitForAfter(t, mark, "Mode")
+			if !strings.Contains(screen, "Choose Mode · Chosen: 0") {
+				t.Fatalf("Normal Mode copy must enter Choose Mode before copying:\n%s", screen)
+			}
+			terminal.waitForSelection(t, 998)
+			assertFileContents(t, capture, []byte("keep this"))
+			terminal.send(t, " ")
+			terminal.waitFor(t, "Chosen: 1")
+			terminal.send(t, key)
+			terminal.waitFor(t, "Answer List copied using wl-copy")
+			assertFileContents(t, capture, []byte("998. alpha"))
+			terminal.send(t, "\x1b")
+			terminal.waitFor(t, "Normal Mode")
+			terminal.send(t, key)
+			terminal.waitFor(t, "Choose Mode · Chosen: 0")
+			assertFileContents(t, capture, []byte("998. alpha"))
+			terminal.send(t, "q")
+			terminal.waitForExit(t)
+		})
+	}
+}
+
 func TestChooseCopyOnlyRepeatedAndNewAnswers(t *testing.T) {
 	for _, key := range []string{"s", "\x13", "C", "Y"} {
 		t.Run(fmt.Sprintf("copy-%q", key), func(t *testing.T) {
@@ -37,7 +74,7 @@ func TestChooseCopyOnlyRepeatedAndNewAnswers(t *testing.T) {
 			assertFileContents(t, capture, []byte(want))
 			terminal.waitFor(t, "Choose Mode · Chosen: 6")
 			terminal.waitForSelection(t, 11)
-			// Copy is repeatable and the complete Normal Mode output remains intact.
+			// Copy is repeatable; leaving the mode requires choosing again.
 			terminal.send(t, "f")
 			terminal.waitFor(t, "Chosen through Answer Slot 11")
 			mark := len(terminal.output.String())
@@ -47,12 +84,8 @@ func TestChooseCopyOnlyRepeatedAndNewAnswers(t *testing.T) {
 			terminal.send(t, "\x1b")
 			terminal.waitFor(t, "Normal Mode")
 			terminal.send(t, "s")
-			terminal.waitFor(t, "Answer List copied using wl-copy")
-			full := runCLI(t, dir, environmentOverrides{}, "result", "--answers")
-			if full.err != nil || !strings.HasPrefix(full.stdout, "1. recommended\n2. yes\n") {
-				t.Fatalf("complete Answer List = %#v", full)
-			}
-			assertFileContents(t, capture, []byte(full.stdout))
+			terminal.waitFor(t, "Choose Mode · Chosen: 0")
+			assertFileContents(t, capture, []byte(want))
 			terminal.send(t, "q")
 			terminal.waitForExit(t)
 		})

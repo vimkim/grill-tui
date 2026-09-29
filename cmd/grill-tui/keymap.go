@@ -464,7 +464,7 @@ Bracketed paste inserts text; no separate Insert undo or selection
 Structure
 Slots: %s/%s insert; %s delete
 Output
-Mouse: click/wheel; Copy: %s
+Mouse: click/wheel; Choose before copy: %s
 Choose Mode: %s enter; %s toggle+next; %s through last; %s copy chosen
 Worksheet
 Reset: %s twice within two seconds
@@ -496,7 +496,7 @@ func (configured keymap) primaryLabel(action keyAction) string {
 }
 
 func (configured keymap) compactHelp() string {
-	return fmt.Sprintf("Actions: %s move · %s/%s edit · %s/%s/%s answer\n%s help · %s quit · %s undo · %s copy · %s choose", configured.movementCompact(), configured.primaryLabel(actionInline), configured.primaryLabel(actionExternal), configured.primaryLabel(actionRecommended), configured.primaryLabel(actionYes), configured.primaryLabel(actionNo), configured.primaryLabel(actionHelp), configured.primaryLabel(actionQuit), configured.primaryLabel(actionUndo), configured.primaryLabel(actionCopy), configured.primaryLabel(actionChoose))
+	return fmt.Sprintf("Actions: %s move · %s/%s edit · %s/%s/%s answer\n%s help · %s quit · %s undo · %s/%s choose", configured.movementCompact(), configured.primaryLabel(actionInline), configured.primaryLabel(actionExternal), configured.primaryLabel(actionRecommended), configured.primaryLabel(actionYes), configured.primaryLabel(actionNo), configured.primaryLabel(actionHelp), configured.primaryLabel(actionQuit), configured.primaryLabel(actionUndo), configured.primaryLabel(actionCopy), configured.primaryLabel(actionChoose))
 }
 
 func (configured keymap) chooseHelp() string {

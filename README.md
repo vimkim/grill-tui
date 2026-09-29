@@ -104,7 +104,7 @@ Normal Mode bindings are case-sensitive. Uppercase `C`, `D`, `E`, and `Y` invoke
 | `D` | Delete the slot and shift later slots upward; deleting the only slot is refused |
 | `Backspace` / `Delete` | Clear the answer, keeping the slot and selection |
 | `u` | Undo the last meaningful answer edit, clear, Preset, rebase, insertion, or deletion |
-| `s`, `Ctrl-S`, `C`, `Y` | Copy the complete Answer List |
+| `s`, `Ctrl-S`, `C`, `Y` | Enter Choose Mode without copying |
 | `PgUp` / `PgDn` | Scroll the selected answer preview |
 | `Ctrl-R` twice within two seconds | Archive and reset the selected Worksheet |
 | `?` | Open grouped help with the effective bindings |
@@ -169,9 +169,12 @@ and dimensions; the throwaway prototype is design evidence only.
 
 ## Copying your answers
 
-In Normal Mode, `s`, `Ctrl-S`, `C`, and `Y` copy all answered slots using the same Answer List format as
-`result --answers` and `query`. Some terminals intercept Ctrl-S for flow control; plain `s`
-is the dependable alternative. With no answers, the clipboard is left unchanged.
+In Normal Mode, `s`, `Ctrl-S`, `C`, and `Y` enter Choose Mode with empty choices and leave
+the clipboard unchanged. Select the answers you need, then press a copy key in Choose Mode
+to copy only those answers. Some terminals intercept Ctrl-S for flow control; plain `s`
+is the dependable alternative. With no chosen answers, the clipboard is left unchanged.
+The copied text uses the same numbered Answer List format as `result --answers` and `query`.
+For the complete Answer List, choose all slots with `gg` then `f`, or run `result --answers`.
 
 Available backends are tried in order: WSL `clip.exe`, Wayland `wl-copy`, X11 `xclip`, then
 `xsel`, followed by OSC 52 to the controlling terminal. Desktop backends require their platform
@@ -187,7 +190,8 @@ When you answer `explain further`, the conversation may rephrase that question a
 again alongside new questions. Update those answers in Normal or Insert Mode, then use
 Choose Mode to copy just the numbers requested in the new round.
 
-Press `v` in Normal Mode. The cursor stays on the current Answer Slot; choices start empty.
+Press `v` or a copy key (`s`, `Ctrl-S`, `C`, `Y`) in Normal Mode. The cursor stays on the
+current Answer Slot; choices start empty and entering the mode does not copy anything.
 `>` identifies the cursor, while `[x]` marks a chosen slot and `[ ]` an unchosen slot.
 The header shows Choose Mode and the chosen-slot count, including chosen unanswered slots.
 
@@ -312,8 +316,10 @@ before opening a Worksheet.
 
 Bindings are arrays and mode-specific: `[keymap]` for Normal Mode, `[keymap.insert]` for Insert
 Mode, `[keymap.choose]` for Choose Mode, `[keymap.prompt]` for starting/resume prompts, and
-`[keymap.help_view]` for the help overlay. Normal Mode `choose_mode` controls entry; its default
-`v` must be rebound or disabled with `choose_mode = []` if another Normal Mode action uses `v`.
+`[keymap.help_view]` for the help overlay. Normal Mode `copy` and `choose_mode` both enter
+Choose Mode without copying; `[keymap.choose].copy` copies chosen answers. The default
+Normal Mode `choose_mode` binding `v` must be rebound or disabled with `choose_mode = []`
+if another Normal Mode action uses `v`.
 Each binding can be a single key (`"z"`), contiguous sequence (`"gg"`), or named-key sequence
 (`"ctrl+x ctrl+y"`). Sequences are case-sensitive. A pending prefix appears in status, expires
 after one second by default, and is cancelled by a mismatch; the nonmatching key still performs
