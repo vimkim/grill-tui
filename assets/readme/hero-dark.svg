@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">grill-tui</title>
+  <desc id="desc">grill-tui is a Linux terminal Worksheet for numbered answers. The right panel shows Choose Mode with Answer Slots 12 and 14 chosen and the numbered Answer List that s copies.</desc>
+  <rect x="1" y="1" width="1198" height="318" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+  <rect x="56" y="76" width="4" height="176" fill="#34d399"/>
+  <text x="84" y="100" font-family="ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Menlo, monospace" font-size="18" letter-spacing="1.5" fill="#8b949e">GO · LINUX TERMINAL WORKSHEET</text>
+  <text x="82" y="168" font-family="-apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif" font-size="60" font-weight="700" fill="#f0f6fc">grill-tui</text>
+  <text x="84" y="214" font-family="-apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif" font-size="22" fill="#c9d1d9">Answer numbered questions in a terminal,</text>
+  <text x="84" y="246" font-family="-apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif" font-size="22" fill="#c9d1d9">then paste back only the answers you chose.</text>
+  <rect x="624" y="36" width="536" height="248" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="652" y="74" font-family="ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Menlo, monospace" font-size="18" fill="#8b949e">Choose Mode · planning · 2 chosen</text>
+  <line x1="652" y1="90" x2="1132" y2="90" stroke="#30363d" stroke-width="1"/>
+  <g font-family="ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Menlo, monospace" font-size="20" fill="#c9d1d9">
+    <text x="652" y="124" xml:space="preserve">  12 │ <tspan fill="#34d399">[x]</tspan> recommended</text>
+    <text x="652" y="156" xml:space="preserve">  13 │ [ ] yes</text>
+    <text x="652" y="188" xml:space="preserve" fill="#f0f6fc" font-weight="700">&gt; 14 │ <tspan fill="#34d399">[x]</tspan> explain further</text>
+  </g>
+  <line x1="652" y1="206" x2="1132" y2="206" stroke="#30363d" stroke-width="1"/>
+  <text x="652" y="238" font-family="ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Menlo, monospace" font-size="18" fill="#8b949e">s copies</text>
+  <g font-family="ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Menlo, monospace" font-size="20" fill="#34d399">
+    <text x="760" y="238">12. recommended</text>
+    <text x="760" y="266">14. explain further</text>
+  </g>
+</svg>

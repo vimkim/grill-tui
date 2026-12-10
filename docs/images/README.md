@@ -16,15 +16,14 @@ To refresh from a reviewed source revision on Linux, install Python 3 and DejaVu
 Sans Mono, then run from the repository root:
 
 ```sh
-python3 -m venv .tmp/screenshots-venv
-.tmp/screenshots-venv/bin/pip install -r scripts/screenshot-requirements.txt
-just build
-.tmp/screenshots-venv/bin/python scripts/capture-terminal.py .tmp/grill-tui docs/images \
-  --columns 80 --rows 24 --source-revision "$(git rev-parse HEAD)"
-.tmp/screenshots-venv/bin/python scripts/capture-terminal.py .tmp/grill-tui docs/images \
-  --columns 120 --rows 36 --source-revision "$(git rev-parse HEAD)"
+just screenshots
 ```
 
-Pass `--font /path/to/DejaVuSansMono.ttf` if the font is installed elsewhere.
+The recipe runs `scripts/capture-screenshots.sh`, which creates `.tmp/screenshots-venv`,
+installs `scripts/screenshot-requirements.txt`, builds `.tmp/grill-tui`, and captures 80×24
+and 120×36 with the current `git rev-parse HEAD` as the source revision. Pass an output
+directory, as in `just screenshots /tmp/captures`, to capture somewhere other than `docs/images`.
+
+Set `FONT=/path/to/DejaVuSansMono.ttf` if the font is installed elsewhere.
 Python and these rendering packages are optional screenshot tools; the command's
 build, test, and installed-binary smoke gates do not depend on them.

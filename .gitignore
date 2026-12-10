@@ -1,1 +1,6 @@
 /.tmp/
+
+# Archify receipts and work directories
+assets/readme/source/*.finalize*.json
+assets/readme/source/*.delivery.json
+.archify/

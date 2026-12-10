@@ -1,6 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # List available recipes
+[private]
 default:
     @just --list
 
@@ -16,6 +17,10 @@ run *args:
 test *args:
     go test ./... {{ args }}
 
+# Run the full test suite under the race detector (release gate)
+test-race:
+    GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=5m
+
 # Format all Go sources
 fmt:
     go fmt ./...
@@ -26,6 +31,10 @@ check:
     go vet ./...
     go test ./...
 
+# Run `check` without the Go test cache (release gate)
+check-uncached:
+    GOFLAGS='-count=1 -timeout=180s' just check
+
 # Install grill-tui from this source tree and report where it landed
 install:
     go install ./cmd/grill-tui
@@ -34,6 +43,14 @@ install:
 # Install into an isolated GOBIN and exercise the installed command
 smoke-install:
     ./scripts/smoke-install.sh
+
+# Recapture the production terminal screenshots into docs/images
+screenshots *args:
+    ./scripts/capture-screenshots.sh {{ args }}
+
+# Regenerate the README architecture diagram SVGs with Archify
+readme-diagrams:
+    ./scripts/readme-diagrams.sh
 
 # Remove build artifacts
 clean:

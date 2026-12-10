@@ -1,20 +1,43 @@
-# grill-tui
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/hero-light.svg">
+    <img src="./assets/readme/hero-light.svg" width="100%" alt="grill-tui: a Linux terminal Worksheet that copies only the chosen numbered answers">
+  </picture>
+</p>
 
-A Linux terminal Worksheet for answering numbered questions quickly, then pasting the
-answers back into the conversation that asked them. Use one-key Presets for common answers,
+<p align="center"><strong>English</strong> · <a href="./README.ko.md">한국어</a></p>
+
+grill-tui is a Linux terminal Worksheet for answering numbered questions quickly, then pasting
+the answers back into the conversation that asked them. Use one-key Presets for common answers,
 write multiline Custom answers, and copy a correctly numbered Answer List.
 
-![Production Responsive Ledger at 80×24](docs/images/worksheet-80x24.png)
+## How it works
 
-## Install
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/how-it-works-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/readme/how-it-works-light.svg">
+    <img src="./assets/readme/how-it-works-light.svg" width="100%" alt="grill-tui architecture: CLI dispatch, Worksheet TUI, SQLite Worksheet Database, read-only subcommands, and clipboard backends">
+  </picture>
+</p>
 
-Install the latest tagged release with standard Go tooling:
+`grill-tui` reads your keymap from `config.toml`, takes a per-name `flock`, loads the
+Worksheet Database, and starts the Bubble Tea Worksheet. Every answer edit is saved to
+`.grill-data/<name>/worksheet.sqlite` before the screen updates. In Choose Mode, the copy key
+sends only the chosen answers, as a numbered Answer List, to the first clipboard backend that
+works. The `list`, `result`, and `query` subcommands open the same database read-only, so they
+work while the TUI is open.
+
+## Quickstart
 
 ```sh
 go install github.com/vimkim/grill-tui/cmd/grill-tui@latest
+grill-tui --name planning 12
 ```
 
-To install the current source:
+Go installs into `GOBIN` when set, otherwise `GOPATH/bin`; add that directory to `PATH`.
+The tagged release may lag behind the workflow documented here. To try the current source:
 
 ```sh
 git clone https://github.com/vimkim/grill-tui
@@ -22,9 +45,19 @@ cd grill-tui
 just install
 ```
 
-Go installs into `GOBIN` when set, otherwise `GOPATH/bin`; add that directory to `PATH`.
-`just install` prints the destination. The tagged release may precede the workflow documented
-here; use the current source to try it before a matching release is published.
+`just install` prints the destination. Run `just --choose` in the clone to pick any other
+recipe from a menu.
+
+## What it looks like
+
+![Production Responsive Ledger at 80×24](docs/images/worksheet-80x24.png)
+
+![Production Insert Mode at 120×36](docs/images/insert-120x36.png)
+
+Both screenshots capture actual production PTY terminal cells, with a separate renderer's
+palette, font, and title strip. They are static observations, so they cannot verify physical
+cursor blink. [Raw ANSI, text, and provenance](docs/images/README.md) identify the source binary
+and dimensions; the throwaway prototype is design evidence only.
 
 ## Usage
 
@@ -45,7 +78,7 @@ slot. Positional `START` bypasses the prompt and selects that number. Selecting 
 logical range expands it without replacing earlier answers. Answering or clearing-and-advancing
 from the final slot adds another slot. Large empty ranges are stored sparsely.
 
-Worksheet Names match `[a-z0-9][a-z0-9_-]{0,63}`: 1–64 characters, lowercase letters or digits
+Worksheet Names match `[a-z0-9][a-z0-9_-]{0,63}`: 1 to 64 characters, lowercase letters or digits
 first, then lowercase letters, digits, `_`, or `-`. Invalid names are rejected without
 normalization or storage access. `untitled` is reserved: omit `--name` to select it;
 explicit `--name untitled` is rejected.
@@ -56,7 +89,7 @@ The subcommand comes first; omit `--name` for the default Worksheet:
 grill-tui list
 grill-tui result --name planning                 # absolute SQLite path
 grill-tui result --name planning --answers       # complete Answer List
-grill-tui query 12 20 --name planning             # answered slots 12–20 inclusive
+grill-tui query 12 20 --name planning             # answered slots 12 to 20 inclusive
 grill-tui query --name planning 12 20             # either flag position works
 grill-tui config defaults
 grill-tui config install                         # refuses to overwrite configuration
@@ -95,7 +128,7 @@ Normal Mode bindings are case-sensitive. Uppercase `C`, `D`, `E`, and `Y` invoke
 | `G` | Select the Last Answered Number, or the first slot if empty |
 | `Space` | Clear the current answer and advance; append a blank slot at the bottom |
 | `r` / `R`, `y`, `n` / `N` | Answer `recommended`, `yes`, `no`, then advance |
-| `1`–`5`, `a`–`e`, `A` / `B` | Answer with the exact number or letter, then advance |
+| `1` to `5`, `a` to `e`, `A` / `B` | Answer with the exact number or letter, then advance |
 | `x` | Answer `explain further`, then advance |
 | `i` | Edit the current Custom answer in Insert Mode |
 | `v` | Enter Choose Mode to copy a subset of answers |
@@ -160,13 +193,6 @@ private temporary file seeded with the complete answer. A successful changed res
 and advances. An exactly unchanged file is a true no-op, preserving selection and prior undo.
 An editor error or unreadable result preserves the answer, selection, and undo and reports failure.
 
-![Production Insert Mode at 120×36](docs/images/insert-120x36.png)
-
-Both screenshots capture actual production PTY terminal cells, with a separate renderer's
-palette, font, and title strip. They are static observations, so they cannot verify physical
-cursor blink. [Raw ANSI, text, and provenance](docs/images/README.md) identify the source binary
-and dimensions; the throwaway prototype is design evidence only.
-
 ## Copying your answers
 
 In Normal Mode, `s`, `Ctrl-S`, `C`, and `Y` enter Choose Mode with empty choices and leave
@@ -207,12 +233,12 @@ The header shows Choose Mode and the chosen-slot count, including chosen unanswe
 | `Esc` | Return to Normal Mode and discard choices |
 | `q`, `Ctrl-Q`, `Ctrl-C` | Quit |
 
-For a round asking **Q3, Q5, Q8–Q11**, with Q11 the Last Answered Number:
+For a round asking **Q3, Q5, and Q8 to Q11**, with Q11 the Last Answered Number:
 
 1. Navigate to Q3 in Normal Mode and press `v`.
 2. Press Space on Q3, navigate to Q5 and press Space, then navigate to Q8 and press Space.
    Q3, Q5, and Q8 are chosen; the cursor is now at Q9.
-3. Press `f`. Q9–Q11 are added to the earlier choices and the cursor moves to Q11.
+3. Press `f`. Q9 to Q11 are added to the earlier choices and the cursor moves to Q11.
 4. Press `s`. The clipboard contains only answers to **3, 5, 8, 9, 10, 11**, in that order,
    with their original question numbers and multiline indentation.
 
@@ -301,7 +327,7 @@ metadata, and status messages can clip compactly at narrow widths.
 
 The preview is bounded; PgUp/PgDn and its panel wheel reveal hidden wrapped lines. Resize,
 preview scrolling, and help scrolling change only the visible layout, without saving Worksheet
-state or losing answers, selection, an Insert draft, or undo. Colors enhance textual selection,
+state or losing answers, selection, an Insert draft, or undo. Colors repeat the textual selection,
 blank, mode, warning, and error cues. Set `NO_COLOR=1` to disable colors.
 Whitespace-only non-empty Custom answers keep an `(answered, blank)` ledger cue so they
 remain distinguishable from unanswered slots.
@@ -329,7 +355,7 @@ For example, remap movement and give Ctrl-Q save-and-stay while keeping Ctrl-C s
 
 ```toml
 [input]
-sequence_timeout_ms = 1000 # allowed: 100–5000 milliseconds
+sequence_timeout_ms = 1000 # allowed: 100 to 5000 milliseconds
 
 [keymap]
 choose_mode = ["ctrl+v"] # release v for the movement binding below
@@ -389,25 +415,39 @@ manual checks. Prototype code and layout-switch controls are not part of product
 
 ## Development
 
-The project uses [just](https://github.com/casey/just):
+The project uses [just](https://github.com/casey/just). Run `just` to list the recipes, or
+`just --choose` to pick one from a menu:
 
 ```sh
-just                 # list recipes
 just run --name planning 12
 just check           # formatting, vet, complete acceptance suite
+just check-uncached  # check without the Go test cache
 just test -run TestInstalledWorksheetWorkflow -count=1 -timeout=90s
+just test-race       # full suite under the race detector
 just build           # build into .tmp/
 just install         # install current source and print its destination
 just smoke-install   # isolated install, named PTY workflow, CLI and public SQL
 ```
 
 Acceptance tests drive a freshly compiled executable through subprocesses and a PTY. The
-installed smoke uses the same harness with a test-only external executable selector, installs
+installed smoke uses the same test code with a test-only external executable selector, installs
 through `just install` into a temporary `GOBIN`, and runs the named workflow through `just test`.
 It isolates working/configuration directories and checks persisted multiline answers, resume,
 live readers, list/result/query/config/help/version, selective Choose Mode clipboard output,
-and public SQL. Production CLI contains no
-test routes. Run `just check` before pushing; GitHub Actions runs the repository gates.
+and public SQL. Production CLI contains no test routes. Run `just check` before pushing;
+GitHub Actions runs the repository gates.
+
+Two recipes regenerate documentation assets:
+
+```sh
+just screenshots      # recapture docs/images from the production binary
+just readme-diagrams  # re-export assets/readme/how-it-works-*.svg with Archify
+```
+
+`just screenshots` needs Python 3 and DejaVu Sans Mono; see
+[production terminal captures](docs/images/README.md). `just readme-diagrams` renders
+`assets/readme/source/how-it-works.json` and needs Node.js, Chromium, and the Archify skill
+(set `ARCHIFY` to its directory). The hero banners in `assets/readme/` are hand-written SVG.
 
 ## License
 

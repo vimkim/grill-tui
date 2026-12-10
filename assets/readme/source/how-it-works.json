@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "How grill-tui turns keystrokes into a pasteable Answer List",
+    "output": "how-it-works.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/vimkim/grill-tui.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "d090f83b9a795fa49fa501b63b99a22298ee01fb"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "user", "type": "external", "label": "You, in a terminal", "sublabel": "grill-tui --name planning 12" },
+    { "id": "cli", "type": "backend", "label": "CLI dispatch", "sublabel": "run() picks launch or subcommand",
+      "sources": [
+        { "path": "cmd/grill-tui/main.go", "line": 29, "end_line": 96, "label": "launch path" },
+        { "path": "cmd/grill-tui/cli.go", "line": 141, "end_line": 174, "label": "subcommand routing" }
+      ] },
+    { "id": "config", "type": "database", "label": "config.toml", "sublabel": "~/.config/grill-tui keymap",
+      "sources": [ { "path": "cmd/grill-tui/config.go", "line": 25, "end_line": 40, "label": "loadKeymap" } ] },
+    { "id": "tui", "type": "frontend", "label": "Worksheet TUI", "sublabel": "Normal, Insert, Choose Mode",
+      "sources": [
+        { "path": "cmd/grill-tui/model.go", "line": 88, "end_line": 149, "label": "Bubble Tea Update" },
+        { "path": "cmd/grill-tui/model.go", "line": 698, "end_line": 714, "label": "save on every change" },
+        { "path": "cmd/grill-tui/choose.go", "line": 17, "end_line": 78, "label": "Choose Mode copy" }
+      ] },
+    { "id": "store", "type": "database", "label": "Worksheet Database", "sublabel": ".grill-data/<name>/worksheet.sqlite",
+      "sources": [
+        { "path": "cmd/grill-tui/storage.go", "line": 20, "end_line": 57, "label": "per-name paths" },
+        { "path": "cmd/grill-tui/storage.go", "line": 137, "end_line": 155, "label": "flock writer lock" },
+        { "path": "cmd/grill-tui/storage.go", "line": 484, "end_line": 500, "label": "save" }
+      ] },
+    { "id": "readers", "type": "backend", "label": "list, result, query", "sublabel": "read-only subcommands",
+      "sources": [
+        { "path": "cmd/grill-tui/main.go", "line": 98, "end_line": 200, "label": "list, result, query" },
+        { "path": "cmd/grill-tui/storage.go", "line": 363, "end_line": 369, "label": "loadReadOnly" }
+      ] },
+    { "id": "clipboard", "type": "external", "label": "Clipboard", "sublabel": "clip.exe, wl-copy, xclip, xsel, OSC 52",
+      "sources": [ { "path": "cmd/grill-tui/clipboard.go", "line": 29, "end_line": 67, "label": "backend order" } ] }
+  ],
+  "connections": [
+    { "id": "launch", "from": "user", "to": "cli", "label": "launch", "variant": "emphasis" },
+    { "id": "keymap", "from": "cli", "to": "config", "label": "read keymap" },
+    { "id": "start-tui", "from": "cli", "to": "tui", "label": "lock, load, run", "variant": "emphasis" },
+    { "id": "save", "from": "tui", "to": "store", "label": "save each edit" },
+    { "id": "copy", "from": "tui", "to": "clipboard", "label": "copy chosen", "variant": "emphasis" },
+    { "id": "subcommand", "from": "cli", "to": "readers", "label": "subcommand" },
+    { "id": "read", "from": "readers", "to": "store", "label": "read-only" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "One Worksheet per name", "items": ["A flock on worksheet.lock admits one TUI writer per name", "Readers open SQLite read-only while the TUI runs"] },
+    { "dot": "emerald", "title": "Copy only what was asked", "items": ["Choose Mode marks slots, then s copies their numbered Answer List", "Backends are tried in order; OSC 52 is the last fallback"] }
+  ]
+}
