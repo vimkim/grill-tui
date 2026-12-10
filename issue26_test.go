@@ -317,7 +317,12 @@ func TestChooseCopyFailureAndUnavailableMutationsPreserveUndo(t *testing.T) {
 		values:  map[string]string{"PATH": fixture, "TERM": "dumb", "WAYLAND_DISPLAY": "test"},
 		removed: []string{"DISPLAY", "WSL_DISTRO_NAME", "WSL_INTEROP"},
 	}, "5")
-	terminal.send(t, "rgg")
+	// Wait for each step's own frame: "rgg" ends where the Worksheet started,
+	// so waiting only for Answer Slot 5 can match the initial frame while slow
+	// durable saves are still in flight.
+	terminal.send(t, "r")
+	terminal.waitForSelection(t, 6)
+	terminal.send(t, "gg")
 	terminal.waitForSelection(t, 5)
 	want := observeWorksheet(t, dir, "untitled")
 	database := openWorksheetDatabaseReadOnly(t, worksheetDatabasePath(dir, "untitled"))
