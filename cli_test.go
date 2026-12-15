@@ -29,6 +29,13 @@ import (
 
 var grillTUIBinary string
 
+// terminalWaitTimeout bounds every wait for an observable PTY condition. Waits return as soon as
+// the condition holds, so the bound only costs time when a test is already failing. It must cover
+// the slowest legitimate case: under -race, opening an 8 MiB Worksheet validates the primary and
+// backup and rebuilds a stale backup before the first frame, which takes about 3.4 s on an idle
+// host and over 5 s when the CPU is contended.
+const terminalWaitTimeout = 30 * time.Second
+
 const exactAnswerListFixture = "998. alpha\n1000. first 界\n      second line"
 
 var completeHelpBindingDescriptions = []string{
@@ -2327,7 +2334,7 @@ func startTerminalWithEnvironment(t *testing.T, workingDir string, overrides env
 		_, _ = io.Copy(&terminal.output, ptyFile)
 	}()
 	go func() { terminal.done <- cmd.Wait() }()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(terminalWaitTimeout)
 	repliedToBackgroundQuery := false
 	repliedToForegroundQuery := false
 	cursorReplies := 0
@@ -2419,9 +2426,24 @@ func (terminal *testTerminal) resize(t *testing.T, width, height uint16) {
 
 func (terminal *testTerminal) waitForAfter(t *testing.T, offset int, text string) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	return terminal.waitForScreenAfter(t, offset, func(screen string) error {
+		if !strings.Contains(screen, text) {
+			return fmt.Errorf("screen lacks %q", text)
+		}
+		return nil
+	})
+}
+
+// waitForScreenAfter waits until output written after offset has settled into a screen that
+// check accepts. Use it when the awaited text also appears in a frame that does not yet reflect
+// the input: on resize, Bubble Tea clears and may repaint the previous View before Update
+// renders the new size, so a resize test must wait for the layout it asserts.
+func (terminal *testTerminal) waitForScreenAfter(t *testing.T, offset int, check func(screen string) error) string {
+	t.Helper()
+	deadline := time.Now().Add(terminalWaitTimeout)
 	lastLength := -1
 	stableSince := time.Now()
+	problem := errors.New("no output after the offset")
 	for time.Now().Before(deadline) {
 		raw := terminal.output.String()
 		if len(raw) != lastLength {
@@ -2429,17 +2451,19 @@ func (terminal *testTerminal) waitForAfter(t *testing.T, offset int, text string
 			stableSince = time.Now()
 		}
 		output := cleanTerminalOutput(raw)
-		if len(raw) > offset && time.Since(stableSince) >= 20*time.Millisecond && strings.Contains(output, text) {
-			return output
+		if len(raw) > offset && time.Since(stableSince) >= 20*time.Millisecond {
+			if problem = check(output); problem == nil {
+				return output
+			}
 		}
 		select {
 		case err := <-terminal.done:
-			t.Fatalf("grill-tui exited before rendering %q: %v; output:\n%s", text, err, output)
+			t.Fatalf("grill-tui exited before an accepted screen (%v): %v; output:\n%s", problem, err, output)
 		default:
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for %q; output:\n%s", text, cleanTerminalOutput(terminal.output.StringFrom(offset)))
+	t.Fatalf("timed out waiting for an accepted screen: %v; output:\n%s", problem, cleanTerminalOutput(terminal.output.StringFrom(offset)))
 	return ""
 }
 
@@ -2451,7 +2475,7 @@ func (terminal *testTerminal) waitFor(t *testing.T, text string) string {
 func (terminal *testTerminal) waitForSelection(t *testing.T, number int) string {
 	t.Helper()
 	want := fmt.Sprintf("%d", number)
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(terminalWaitTimeout)
 	lastLength := -1
 	stableSince := time.Now()
 	for time.Now().Before(deadline) {
@@ -2483,7 +2507,7 @@ func (terminal *testTerminal) waitForExit(t *testing.T) {
 		if err != nil {
 			t.Fatalf("grill-tui exited with error: %v; output:\n%s", err, cleanTerminalOutput(terminal.output.String()))
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(terminalWaitTimeout):
 		t.Fatalf("timed out waiting for grill-tui to exit; output:\n%s", cleanTerminalOutput(terminal.output.String()))
 	}
 }
@@ -2492,6 +2516,25 @@ var ansiSequence = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\
 var sgrColorPattern = regexp.MustCompile(`\x1b\[(?:3[0-7]|38;)[0-9;]*m`)
 var answerSlotLinePattern = regexp.MustCompile(`(?m)^ *[ >] ([0-9]+) │`)
 var selectedAnswerSlotPattern = regexp.MustCompile(`(?m)^ *> ([0-9]+) │`)
+
+// The renderer repaints a line whose content moved right by erasing from the line start to the
+// cursor (EL 1). Captured from a 120→160 column resize: the stale frame's left cells must not
+// survive under the recentered frame.
+func TestCleanTerminalOutputErasesFromLineStart(t *testing.T) {
+	stale := "\x1b[H\x1b[2J\x1b[5GGrill TUI — Worksheet · Normal Mode\n\x1b[5GActions: q quit"
+	recentered := "\x1b[1;24H\x1b[1K Grill TUI — Worksheet · Normal Mode\x1b[2;24H\x1b[1K Actions: q quit"
+	want := strings.Repeat(" ", 24) + "Grill TUI — Worksheet · Normal Mode\n" + strings.Repeat(" ", 24) + "Actions: q quit"
+	if got := cleanTerminalOutput(stale + recentered); got != want {
+		t.Fatalf("EL 1 left stale cells:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestCleanTerminalOutputErasesFromScreenStart(t *testing.T) {
+	got := cleanTerminalOutput("\x1b[Hfirst\r\nsecond line\r\nthird\x1b[2;3H\x1b[1J")
+	if want := "\n   ond line\nthird"; got != want {
+		t.Fatalf("ED 1 left stale cells: got %q, want %q", got, want)
+	}
+}
 
 func cleanTerminalOutput(output string) string {
 	if !strings.Contains(output, "\x1b[") {
@@ -2614,6 +2657,13 @@ func cleanTerminalOutput(output string) string {
 								blank(screen[y])
 							}
 						}
+					case 1:
+						for y := 0; y < row; y++ {
+							blank(screen[y])
+						}
+						if row >= 0 && row < rows {
+							blank(screen[row][:min(columns, column+1)])
+						}
 					case 2:
 						clearScreen()
 					}
@@ -2640,6 +2690,8 @@ func cleanTerminalOutput(output string) string {
 						mode := parameter(values, 0, 0)
 						if mode == 0 {
 							blank(screen[row][max(0, column):])
+						} else if mode == 1 {
+							blank(screen[row][:min(columns, column+1)])
 						} else if mode == 2 {
 							blank(screen[row])
 						}

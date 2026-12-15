@@ -35,39 +35,49 @@ func TestResponsiveLedgerCapacityAndRegionOrder(t *testing.T) {
 	for _, size := range []struct{ width, height uint16 }{{80, 24}, {120, 36}, {160, 45}, {50, 15}} {
 		mark := len(terminal.output.String())
 		terminal.resize(t, size.width, size.height)
-		screen := terminal.waitForAfter(t, mark, "Selected Answer 41 (full):")
+		// The pre-resize View may be repainted first; only the new size's frame satisfies the layout.
+		screen := terminal.waitForScreenAfter(t, mark, func(screen string) error {
+			return ledgerLayoutProblem(screen, int(size.width), int(size.height))
+		})
 		slots := regexp.MustCompile(`(?m)^ *[ >] [0-9]+ │`).FindAllString(screen, -1)
 		rows = append(rows, len(slots))
-		if !strings.Contains(screen, "> 41 │") {
-			t.Fatalf("selection hidden at %dx%d:\n%s", size.width, size.height, screen)
-		}
-		lines := strings.Split(screen, "\n")
-		if len(lines) > int(size.height) {
-			t.Fatalf("overflow at %dx%d: %d rows", size.width, size.height, len(lines))
-		}
-		for _, line := range lines {
-			if runewidth.StringWidth(line) > int(size.width) {
-				t.Fatalf("width overflow: %q", line)
-			}
-		}
-		ledger := strings.Index(screen, "No. │")
-		preview := strings.Index(screen, "Selected Answer")
-		status := strings.Index(screen, "Status:")
-		actions := strings.Index(screen, "Actions:")
-		if !(ledger < preview && preview < status && status < actions) {
-			t.Fatalf("region order at %dx%d:\n%s", size.width, size.height, screen)
-		}
-		if size.width == 160 {
-			if !strings.HasPrefix(lines[0], strings.Repeat(" ", 20)) || runewidth.StringWidth(strings.TrimSpace(lines[0])) > 120 {
-				t.Fatalf("wide content is not centered and capped:\n%s", screen)
-			}
-		}
 	}
 	if rows[0] < 9 || rows[0] > 11 || !(rows[1] > rows[0] && rows[2] > rows[1] && rows[3] < rows[0]) {
 		t.Fatalf("row capacity trend: %v", rows)
 	}
 	terminal.send(t, "q")
 	terminal.waitForExit(t)
+}
+
+// ledgerLayoutProblem reports how screen fails the responsive layout for a width×height terminal
+// with Answer Slot 41 selected, or nil when it satisfies it.
+func ledgerLayoutProblem(screen string, width, height int) error {
+	if !strings.Contains(screen, "Selected Answer 41 (full):") {
+		return fmt.Errorf("preview of Answer Slot 41 missing at %dx%d", width, height)
+	}
+	if !strings.Contains(screen, "> 41 │") {
+		return fmt.Errorf("selection hidden at %dx%d", width, height)
+	}
+	lines := strings.Split(screen, "\n")
+	if len(lines) > height {
+		return fmt.Errorf("overflow at %dx%d: %d rows", width, height, len(lines))
+	}
+	for _, line := range lines {
+		if runewidth.StringWidth(line) > width {
+			return fmt.Errorf("width overflow at %dx%d: %q", width, height, line)
+		}
+	}
+	ledger := strings.Index(screen, "No. │")
+	preview := strings.Index(screen, "Selected Answer")
+	status := strings.Index(screen, "Status:")
+	actions := strings.Index(screen, "Actions:")
+	if !(ledger < preview && preview < status && status < actions) {
+		return fmt.Errorf("region order at %dx%d", width, height)
+	}
+	if width == 160 && (!strings.HasPrefix(lines[0], strings.Repeat(" ", 20)) || runewidth.StringWidth(strings.TrimSpace(lines[0])) > 120) {
+		return fmt.Errorf("wide content is not centered and capped at %dx%d", width, height)
+	}
+	return nil
 }
 
 func TestResponsiveHelpEveryGroupReachableAtMinimum(t *testing.T) {
