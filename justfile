@@ -19,7 +19,7 @@ test *args:
 
 # Run the full test suite under the race detector (release gate)
 test-race:
-    GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=5m
+    GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=20m
 
 # Format all Go sources
 fmt:

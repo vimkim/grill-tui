@@ -11,9 +11,10 @@ release, create a tag, or publish a binary.
 - [ ] Record the intended commit and confirm a clean candidate checkout with `git status --short`.
 - [ ] Run `GOFLAGS='-count=1 -timeout=180s' just check` for uncached formatting, vet, and the
       complete acceptance suite.
-- [ ] Run `GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=5m`.
+- [ ] Run `just test-race` (`GORACE='atexit_sleep_ms=0' GOFLAGS='-race' just test -count=1 -timeout=20m`).
       This instruments the harness and real executable without the race runtime's default
-      exit delay on every CLI subprocess.
+      exit delay on every CLI subprocess. The suite takes 4–6 minutes on an idle host and over
+      7 minutes on a loaded one, so the 20-minute budget only stops a hung run.
 - [ ] Run `just smoke-install`: temporary `GOBIN`, installation through `just install`, and
       `just test` driving that installed executable's named PTY and noninteractive workflow.
 - [ ] If a candidate tag already exists, install its public module into a fresh temporary
